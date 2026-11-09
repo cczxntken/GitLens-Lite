@@ -28,6 +28,8 @@ function prepareWorkspace() {
   git(['commit', '-q', '-m', 'first commit'], workspacePath);
 
   fs.writeFileSync(path.join(workspacePath, 'a.txt'), 'line 1\nline 2 changed\nline 3\nline 4\n');
+  fs.mkdirSync(path.join(workspacePath, 'Assets/Demo8'), { recursive: true });
+  fs.writeFileSync(path.join(workspacePath, 'Assets/Demo8/BallPoolPVPNetMgr.cs'), 'public class BallPoolPVPNetMgr {}\n');
   git(['add', '.'], workspacePath);
   git(['commit', '-q', '-m', 'second commit'], workspacePath);
   git(['tag', '-a', 'v1.0', '-m', 'version 1'], workspacePath);

@@ -19,6 +19,7 @@ import type {
   GitTag,
 } from '../git/models';
 import type { GitRepository } from '../services/gitService';
+import { AvatarService, avatarKey } from '../services/avatarService';
 import { createNode, type GitViewNode } from './base';
 
 function commitTooltip(commit: GitCommit, root: string): MarkdownString {
@@ -38,12 +39,12 @@ function commitTooltip(commit: GitCommit, root: string): MarkdownString {
   return markdown;
 }
 
-export function commitItem(repository: GitRepository, commit: GitCommit): GitViewNode {
+export function commitItem(repository: GitRepository, commit: GitCommit, avatar?: Uri): GitViewNode {
   const item = new TreeItem(truncateText(commit.subject, 90), TreeItemCollapsibleState.Collapsed);
   item.id = `${repository.root}:commit:${commit.sha}`;
   item.description = `${commit.author} · ${formatRelativeDate(commit.authorDate, 'zh-cn')}`;
   item.tooltip = commitTooltip(commit, repository.root);
-  item.iconPath = new ThemeIcon('git-commit');
+  item.iconPath = avatar ?? new ThemeIcon('git-commit');
   item.contextValue = ViewItemContext.commit;
   item.command = {
     command: Commands.showCommitDetails,
@@ -70,6 +71,11 @@ export function commitItem(repository: GitRepository, commit: GitCommit): GitVie
   );
 }
 
+export async function commitItems(repository: GitRepository, commits: readonly GitCommit[]): Promise<GitViewNode[]> {
+  const avatars = await AvatarService.resolveAvatars(commits);
+  return commits.map(commit => commitItem(repository, commit, avatars.get(avatarKey(commit))));
+}
+
 function statusIcon(status: GitCommitFile['status']): ThemeIcon {
   switch (status) {
     case 'added':
@@ -87,13 +93,19 @@ function statusIcon(status: GitCommitFile['status']): ThemeIcon {
 }
 
 export function commitFileItem(repository: GitRepository, sha: string, file: GitCommitFile): GitViewNode {
-  const item = new TreeItem(file.path, TreeItemCollapsibleState.None);
-  item.id = `${repository.root}:file:${sha}:${file.path}`;
+  const slash = file.path.lastIndexOf('/');
+  const base = slash === -1 ? file.path : file.path.slice(slash + 1);
+  const directory = slash === -1 ? '' : file.path.slice(0, slash + 1);
   const stats = file.binary ? '二进制' : `+${file.additions} −${file.deletions}`;
-  item.description = `${stats}${file.oldPath ? ` · 来自 ${file.oldPath}` : ''}`;
-  item.tooltip = `${file.path}\n${stats}${file.oldPath ? `\n重命名自: ${file.oldPath}` : ''}`;
-  item.iconPath = statusIcon(file.status);
-  item.resourceUri = Uri.file(`${repository.root}/${file.path}`);
+  const status = statusLabels[file.status] ?? '已更改';
+
+  const item = new TreeItem(base, TreeItemCollapsibleState.None);
+  item.id = `${repository.root}:file:${sha}:${file.path}`;
+  // TreeView 的描述从左侧开始截断；统计放在前面，窄侧边栏下也不会被路径挤掉。
+  item.description = directory ? `${stats}  ${directory}` : stats;
+  item.tooltip = `${status}\n${file.path}\n${stats}${file.oldPath ? `\n重命名自: ${file.oldPath}` : ''}`;
+  // 仅设置 resourceUri，让 VS Code 使用文件图标主题显示 C#/CSV 等文件类型图标。
+  item.resourceUri = Uri.joinPath(Uri.file(repository.root), ...file.path.split('/').filter(Boolean));
   item.contextValue = ViewItemContext.commitFile;
   item.command = {
     command: Commands.openCommitFile,
@@ -129,7 +141,7 @@ export function branchItem(repository: GitRepository, branch: GitBranch): GitVie
     branch.isRemote ? 'remoteBranch' : 'branch',
     async () => {
       const commits = await repository.getCommits(branch.name, 25);
-      return commits.map(commit => commitItem(repository, commit));
+      return commitItems(repository, commits);
     },
     { root: repository.root, branch: branch.name, isRemote: branch.isRemote },
   );
@@ -173,7 +185,7 @@ export function tagItem(repository: GitRepository, tag: GitTag): GitViewNode {
     'tag',
     async () => {
       const commits = await repository.getCommits(tag.sha, 1);
-      return commits.map(commit => commitItem(repository, commit));
+      return commitItems(repository, commits);
     },
     { root: repository.root, sha: tag.sha, name: tag.name },
   );
@@ -198,12 +210,12 @@ export function stashItem(repository: GitRepository, stash: GitStash): GitViewNo
   );
 }
 
-export function contributorItem(repository: GitRepository, contributor: GitContributor): GitViewNode {
+export function contributorItem(repository: GitRepository, contributor: GitContributor, avatar?: Uri): GitViewNode {
   const item = new TreeItem(contributor.name || contributor.email, TreeItemCollapsibleState.Collapsed);
   item.id = `${repository.root}:contributor:${contributor.email || contributor.name}`;
   item.description = `${contributor.commits} 次提交`;
   item.tooltip = `${contributor.name}${contributor.email ? ` <${contributor.email}>` : ''}\n${contributor.commits} 次提交`;
-  item.iconPath = new ThemeIcon('person');
+  item.iconPath = avatar ?? new ThemeIcon('person');
   item.contextValue = ViewItemContext.contributor;
 
   return createNode(
@@ -211,7 +223,7 @@ export function contributorItem(repository: GitRepository, contributor: GitContr
     'contributor',
     async () => {
       const commits = await repository.getCommitsByAuthor(contributor.email || contributor.name, 30);
-      return commits.map(commit => commitItem(repository, commit));
+      return commitItems(repository, commits);
     },
     { root: repository.root, name: contributor.name, email: contributor.email },
   );

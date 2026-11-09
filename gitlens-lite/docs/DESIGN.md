@@ -5,7 +5,7 @@
 ### 目标
 
 - 复刻 GitLens 社区版最常用的编辑器内体验与信息架构。
-- 保持与 GitLens 相近的视觉规范：行尾追溯、追溯列、热力图、提交详情、提交图。
+- 保持与 GitLens 相近的视觉规范：行尾追溯、追溯列、热力图、提交详情。
 - 不依赖运行时第三方库；Git 调用、解析、Webview 均自行实现。
 - 所有核心解析与布局逻辑可测试；真实 VS Code 扩展宿主可运行。
 
@@ -28,7 +28,7 @@ gitlens-lite/
 │   ├── annotations/
 │   │   ├── annotationsController.ts  # 行尾/追溯列/热力图/变更
 │   │   └── colors.ts                 # 十六进制插值
-│   ├── commands/index.ts         # 25 条命令
+│   ├── commands/index.ts         # 23 条命令
 │   ├── features/
 │   │   ├── statusBar.ts
 │   │   ├── hover.ts
@@ -39,16 +39,16 @@ gitlens-lite/
 │   │   ├── parsers.ts            # porcelain 解析（纯函数）
 │   │   ├── formats.ts            # 模板/相对时间（纯函数）
 │   │   ├── remote.ts             # 远程 URL → Web 链接（纯函数）
-│   │   └── graphLayout.ts        # 泳道布局（纯函数）
 │   ├── services/
 │   │   ├── gitCli.ts             # execFile 封装
 │   │   ├── gitService.ts         # 仓库发现、查询、缓存、监听
 │   │   ├── gitContentProvider.ts # gitlens-lite: 虚拟文档
-│   │   └── avatar.ts             # Gravatar
+│   │   ├── avatar.ts             # Gravatar 地址
+│   │   └── avatarService.ts      # 头像下载、PNG/SVG 缓存、首字母回退
 │   ├── views/                    # 9 个 TreeDataProvider
-│   └── webviews/                 # 提交详情、提交图、消息协议
+│   └── webviews/                 # 提交详情、消息协议
 ├── media/                        # Webview CSS/JS、图标
-├── test/unit/                    # 22 项 node:test 测试
+├── test/unit/                    # 19 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
 ├── test/integration/             # @vscode/test-electron
 └── docs/                         # 调研、设计、验证、截图
 ```
@@ -65,12 +65,11 @@ activate()
  │   └─ 为 .git 建立 FileSystemWatcher（HEAD/index/refs/packed-refs）
  ├─ new ViewsController()            注册 9 个 TreeDataProvider
  ├─ new CommitDetailsController()    编辑器面板
- ├─ new GraphViewProvider()          活动栏 WebviewView
  ├─ new AnnotationsController()      状态栏 + 编辑器装饰 + context key
  ├─ new GitCodeLensProvider()        languages.registerCodeLensProvider
  ├─ new BlameHoverProvider()         languages.registerHoverProvider
  ├─ new GitContentProvider()         注册 gitlens-lite: scheme
- ├─ registerCommands()               25 条命令
+ ├─ registerCommands()               23 条命令
  ├─ 事件接线：保存/切换编辑器/配置/仓库变化/工作区变化
  └─ 返回 GitLensLiteApi（供集成测试）
 ```
@@ -116,7 +115,6 @@ activate()
 - `parseNumstat` / `parseNameStatus`：`-z` 缓冲解析；重命名 `old\0new`；合并为文件列表。
 - `parseRawCommit`：`git cat-file commit` 头部 + 消息体。
 - 远程 URL：scp/ssh/https → `{host, path, kind}`，按 GitHub/GitLab/Bitbucket/Azure/通用生成链接。
-- 图布局：维护 `lanes` 期望 SHA 数组；首父延续当前泳道，若首父已在其他泳道则当前泳道闭合；额外父提交复用已有泳道或分配空泳道；记录每行 pass-through 与 edge。
 - 格式化：`${author}` `${ago}` `${date}` `${message|50}` `${shortSha}` 等；中文/英文相对时间。
 
 ## 5. 编辑器注解
@@ -181,9 +179,12 @@ activate()
 - `stashes` / `tags` / `contributors`：对应实体 → 文件/提交。
 - `fileHistory`：活动文件 → 提交 → 文件。
 - `lineHistory`：活动文件当前行 → 提交。
-- `graph`：WebviewView（见下）。
 
 节点 `data` 携带 `{root, sha, path, branch}`，以便 `view/item/context` 菜单命令通过 TreeItem 参数拿到数据；同时 `TreeItem.command.arguments` 保证点击行为。
+
+提交列表节点通过 `commitItems()` 批量解析作者头像：优先读取全局存储中的 Gravatar PNG，失败时生成彩色首字母 SVG；文件历史、行历史、提交、分支、标签、贡献者列表共用同一套缓存。
+
+提交的子文件节点只设置 `resourceUri`，让 VS Code 使用文件图标主题渲染 C#/CSV 等类型图标；`label` 为文件名，`description` 为 `+/−` 统计与相对目录。TreeView 的描述文本不支持分段着色，完整状态放在 tooltip 中。
 
 多仓库时通过 `repositoriesOrBuild()` 统一生成仓库根节点；单仓库直接展示内容，减少层级。
 
@@ -197,18 +198,9 @@ activate()
 - 载荷在 host 端完成格式化（日期、相对时间、头像、远程可用性），webview 只负责渲染与交互。
 - HTML/CSS 全部使用 VS Code 主题变量；CSP 允许扩展资源、https 图片与 inline style。
 
-### 7.2 提交图
-
-- `GraphHost` 封装 webview 生命周期与消息，`GraphViewProvider`（侧边栏）与 `GraphPanel`（编辑器）复用。
-- 数据：仓库列表 + `git log --branches --tags --remotes HEAD --topo-order --date-order` + `computeGraphLayout`。
-- 载荷包含每行泳道、pass-through、edges、引用、头像、相对时间、graphWidth/laneWidth/rowHeight。
-- Webview 用原生 SVG 绘制曲线、圆点与过路线；HTML 表格渲染列；搜索仅做高亮/淡化，不破坏泳道。
-- 仓库切换重新查询；刷新清空仓库缓存；点击行/回车打开提交详情；复制按钮阻止冒泡。
-- 提交图上限由 `graph.limit` 控制，最多 3000；超过 12 条泳道时收窄 laneWidth 至 9px，并限制图形宽度。
-
 ## 8. 命令与安全
 
-- 25 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
+- 23 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
 - 命令参数可以是 `Uri`（资源管理器）、`GitViewNode`（视图右键）或普通对象（TreeItem.command / Webview）；`readArgs` 归一化并优先读取 `data`。
 - 写操作：
   - `checkoutBranch` 先弹模态确认，再执行 `git checkout <name>`（参数数组）。
@@ -226,24 +218,22 @@ activate()
 
 ## 10. 测试与验证
 
-- 单元测试：22 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、格式化、远程 URL、图布局。
+- 单元测试：19 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、格式化、远程 URL。
 - 集成测试：真实 VS Code 扩展宿主 + 临时多分支仓库，验证：
   - 扩展激活、API 返回；
   - 仓库发现（main 分支）；
   - blame 行数/作者/hunk；
   - 提交详情文件；
-  - 提交图提交数与泳道；
   - 视图聚焦命令；
   - 注解开关命令；
   - `vscode.diff` 虚拟文档；
-  - 提交详情/提交图面板打开；
+  - 提交详情面板打开；
   - 未跟踪文件、状态。
 - 可视化验证：通过 `--remote-debugging-port` + CDP 截图检查真实渲染，见 `docs/screenshots/`。
 
 ## 11. 已知权衡
 
 - 所有 Git 查询按需同步执行（异步 Promise），没有 GitLens 的深度缓存与增量图布局；大仓库首次展开会有延迟。
-- 提交图为全量 SVG，不虚拟化；500 行以内体验良好。
 - 追溯列会推动代码，这是 GitLens 的真实行为，但在窄编辑器下会压缩代码空间。
 - 行历史只解析 `git log -L` 的提交头，不展示每个历史版本的补丁。
 - 提交详情文件列表使用首父 diff；合并提交的文件列表可能为空。

@@ -1,8 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { EventEmitter, RelativePattern, Uri, window, workspace, type Disposable } from 'vscode';
-import { Config } from '../config';
-import { ConfigKeys } from '../constants';
 import type {
   GitBlame,
   GitBranch,
@@ -220,22 +218,6 @@ export class GitRepository {
       const result = await this._run(['log', `--format=${CommitLogFormat}`, '-n', String(limit), target, '--'], {
         allowFailure: true,
       });
-      return result.ok ? parseCommitLog(result.stdout, remoteNames) : [];
-    });
-  }
-
-  async getGraphCommits(limit: number): Promise<GitCommit[]> {
-    const allBranches = Config.get(ConfigKeys.graphShowAllBranches, true);
-    const key = `graph:${limit}:${allBranches}`;
-    return this._cache.get(key, ShortCacheTtl, async () => {
-      const remoteNames = await this.getRemoteNames();
-      const args = ['log', '--topo-order', '--date-order', `--format=${CommitLogFormat}`, '-n', String(limit)];
-      if (allBranches) {
-        args.push('--branches', '--tags', '--remotes', 'HEAD');
-      } else {
-        args.push('HEAD');
-      }
-      const result = await this._run(args, { allowFailure: true });
       return result.ok ? parseCommitLog(result.stdout, remoteNames) : [];
     });
   }
@@ -540,6 +522,7 @@ class GitServiceImpl {
   private readonly _onDidChange = new EventEmitter<void>();
   private _refreshTimer: NodeJS.Timeout | undefined;
   private _discovering: Promise<void> | undefined;
+  private _lastRoot: string | undefined;
 
   readonly onDidChange = this._onDidChange.event;
 
@@ -593,6 +576,10 @@ class GitServiceImpl {
           displayPath: displayPath === info.root ? info.root : displayPath,
         });
       });
+
+      if (this._lastRoot != null && !this._repositories.some(repo => repo.root === this._lastRoot)) {
+        this._lastRoot = undefined;
+      }
 
       this._setupWatchers();
       Logger.debug('GitService', `发现 ${this._repositories.length} 个仓库`);
@@ -649,22 +636,28 @@ class GitServiceImpl {
 
   async resolveRepository(uri?: Uri): Promise<GitRepository | undefined> {
     if (uri == null) {
-      return this._repositories[0];
+      return this._lastRepository() ?? this._repositories[0];
     }
     if (uri.scheme !== 'file') {
-      return undefined;
+      return this._lastRepository();
     }
 
     const known = this._repositories
       .filter(repo => isInside(repo.root, uri.fsPath))
       .sort((a, b) => b.root.length - a.root.length)[0];
-    if (known != null) return known;
+    if (known != null) {
+      this._lastRoot = known.root;
+      return known;
+    }
 
     const root = await this._findRepositoryRoot(path.dirname(uri.fsPath));
     if (root == null) return undefined;
 
     const existing = this._repositories.find(repo => repo.root === root);
-    if (existing != null) return existing;
+    if (existing != null) {
+      this._lastRoot = existing.root;
+      return existing;
+    }
 
     const info = await this._readRepository(root);
     if (info == null) return undefined;
@@ -676,8 +669,14 @@ class GitServiceImpl {
       displayPath: displayPath === info.root ? info.root : displayPath,
     });
     this._repositories = [...this._repositories, repository];
+    this._lastRoot = repository.root;
     this._setupWatchers();
     return repository;
+  }
+
+  private _lastRepository(): GitRepository | undefined {
+    if (this._lastRoot == null) return undefined;
+    return this._repositories.find(repo => repo.root === this._lastRoot);
   }
 
   async getActiveRepository(): Promise<GitRepository | undefined> {
@@ -686,7 +685,7 @@ class GitServiceImpl {
       const repository = await this.resolveRepository(editor.document.uri);
       if (repository != null) return repository;
     }
-    return this._repositories[0];
+    return this._lastRepository() ?? this._repositories[0];
   }
 
   findRepository(root: string): GitRepository | undefined {

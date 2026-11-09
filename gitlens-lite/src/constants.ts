@@ -11,7 +11,6 @@ export const Commands = {
   showQuickCommit: 'gitlens-lite.showQuickCommit',
   showFileHistory: 'gitlens-lite.showFileHistory',
   showLineHistory: 'gitlens-lite.showLineHistory',
-  showGraph: 'gitlens-lite.showGraph',
   refresh: 'gitlens-lite.refresh',
   copySha: 'gitlens-lite.copySha',
   copyMessage: 'gitlens-lite.copyMessage',
@@ -25,14 +24,12 @@ export const Commands = {
   copyBranchName: 'gitlens-lite.copyBranchName',
   fetch: 'gitlens-lite.fetch',
   gitCommandPalette: 'gitlens-lite.gitCommandPalette',
-  selectRepository: 'gitlens-lite.selectRepository',
   openSettings: 'gitlens-lite.openSettings',
 } as const;
 
 export type CommandId = (typeof Commands)[keyof typeof Commands];
 
 export const Views = {
-  graph: 'gitlens-lite.views.graph',
   fileHistory: 'gitlens-lite.views.fileHistory',
   lineHistory: 'gitlens-lite.views.lineHistory',
   repositories: 'gitlens-lite.views.repositories',
@@ -84,8 +81,6 @@ export const ConfigKeys = {
   viewsShowRemoteBranches: 'views.showRemoteBranches',
   viewsIncludeWorkingTree: 'views.includeWorkingTree',
   viewsBranchesTree: 'views.branchesTree',
-  graphLimit: 'graph.limit',
-  graphShowAllBranches: 'graph.showAllBranches',
 } as const;
 
 export const ConfigSection = 'gitlens-lite';

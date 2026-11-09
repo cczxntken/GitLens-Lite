@@ -10,17 +10,15 @@ import {
 import { AnnotationsController } from './annotations/annotationsController';
 import { registerCommands } from './commands';
 import { Config } from './config';
-import { ConfigKeys, ContextKeys, ExtensionName, Views } from './constants';
+import { ConfigKeys, ContextKeys, ExtensionName } from './constants';
 import { GitCodeLensProvider } from './features/codeLens';
 import { BlameHoverProvider } from './features/hover';
-import { computeGraphLayout } from './git/graphLayout';
 import { Logger } from './log';
 import { GitContentProvider } from './services/gitContentProvider';
 import { GitService } from './services/gitService';
+import { AvatarService } from './services/avatarService';
 import { ViewsController } from './views';
 import { CommitDetailsController } from './webviews/commitDetailsPanel';
-import { GraphPanel } from './webviews/graphPanel';
-import { GraphViewProvider } from './webviews/graphView';
 
 export interface GitLensLiteRepositoryInfo {
   root: string;
@@ -50,7 +48,6 @@ export interface GitLensLiteApi {
     author: string;
     files: Array<{ path: string; status: string; additions: number; deletions: number }>;
   } | undefined>;
-  getGraph(root: string): Promise<{ commitCount: number; laneCount: number }>;
   getStatus(root: string): Promise<Array<{ path: string; status: string }>>;
   refresh(): Promise<void>;
 }
@@ -61,13 +58,11 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
   Logger.setDebugEnabled(Config.get(ConfigKeys.debug, false));
   Logger.info(ExtensionName, '正在激活');
 
+  AvatarService.initialize(context);
   await GitService.initialize();
 
   const views = new ViewsController();
   const commitDetails = new CommitDetailsController(context.extensionUri);
-  const graphView = new GraphViewProvider(context.extensionUri, (root, sha) => {
-    void commitDetails.show(root, sha);
-  });
   const annotations = new AnnotationsController();
   const codeLens = new GitCodeLensProvider();
   const hover = new BlameHoverProvider();
@@ -78,12 +73,8 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
     views,
     codeLens,
     commitDetails,
-    graphView,
   });
 
-  const graphViewRegistration = window.registerWebviewViewProvider(Views.graph, graphView, {
-    webviewOptions: { retainContextWhenHidden: true },
-  });
   const codeLensRegistration = languages.registerCodeLensProvider({ scheme: 'file' }, codeLens);
   const hoverRegistration = languages.registerHoverProvider({ scheme: 'file' }, hover);
   const contentRegistration = contentProvider.register();
@@ -91,8 +82,6 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
   const repositoryListener = GitService.onDidChange(() => {
     void commands.executeCommand('setContext', ContextKeys.hasRepository, GitService.repositories.length > 0);
     codeLens.refresh();
-    graphView.refresh();
-    GraphPanel.refreshCurrent();
   });
 
   const saveListener = workspace.onDidSaveTextDocument(() => {
@@ -107,18 +96,12 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
     await GitService.refreshRepositories();
     views.refreshAll();
     codeLens.refresh();
-    graphView.refresh();
-    GraphPanel.refreshCurrent();
     annotations.updateGlobalContext();
   });
 
   const configurationListener = workspace.onDidChangeConfiguration(event => {
     if (!event.affectsConfiguration('gitlens-lite')) return;
     Logger.setDebugEnabled(Config.get(ConfigKeys.debug, false));
-    if (event.affectsConfiguration('gitlens-lite.graph') || event.affectsConfiguration('gitlens-lite.avatars')) {
-      graphView.refresh();
-      GraphPanel.refreshCurrent();
-    }
     if (event.affectsConfiguration('gitlens-lite.views')) {
       views.refreshAll();
     }
@@ -128,12 +111,10 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
   disposables = [
     views,
     commitDetails,
-    graphView,
     annotations,
     codeLens,
     hover,
     commandRegistration,
-    graphViewRegistration,
     codeLensRegistration,
     hoverRegistration,
     contentRegistration,
@@ -198,12 +179,6 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
         })),
       };
     },
-    async getGraph(root: string) {
-      const repository = GitService.findRepository(root);
-      if (repository == null) return { commitCount: 0, laneCount: 0 };
-      const commits = await repository.getGraphCommits(Config.get(ConfigKeys.graphLimit, 500));
-      return { commitCount: commits.length, laneCount: computeGraphLayout(commits).laneCount };
-    },
     async getStatus(root: string) {
       const repository = GitService.findRepository(root);
       if (repository == null) return [];
@@ -214,8 +189,6 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
       GitService.refresh();
       views.refreshAll();
       codeLens.refresh();
-      graphView.refresh();
-      GraphPanel.refreshCurrent();
     },
   };
 

@@ -41,10 +41,6 @@ async function run() {
   assert.ok(blame.hunkCount >= 2);
   assert.equal(blame.lines[1].author, 'Test User');
 
-  const graph = await api.getGraph(root);
-  assert.ok(graph.commitCount >= 4, '提交图应包含提交');
-  assert.ok(graph.laneCount >= 1, '提交图至少一条泳道');
-
   const details = await api.getCommitDetails(root, blame.lines[0].sha);
   assert.ok(details, '应返回提交详情');
   assert.ok(Array.isArray(details.files));
@@ -84,14 +80,6 @@ async function run() {
     '打开提交详情面板',
   );
 
-  // 提交图面板
-  await vscode.commands.executeCommand('gitlens-lite.showGraph');
-  await waitFor(
-    () => vscode.window.tabGroups.all.flatMap(group => group.tabs).some(tab => tab.label.includes('提交图')),
-    8000,
-    '打开提交图面板',
-  );
-
   // 状态栏与文件历史视图不应抛错
   await vscode.commands.executeCommand('gitlens-lite.refresh');
   await delay(500);
@@ -123,6 +111,19 @@ async function run() {
       editor.selection = new vscode.Selection(position, position);
       await vscode.commands.executeCommand('gitlens-lite.toggleFileChanges');
       await delay(1200);
+    }
+    if (visual === 'files') {
+      await vscode.window.showTextDocument(document);
+      await vscode.commands.executeCommand('gitlens-lite.views.fileHistory.focus');
+      await delay(800);
+      for (const command of ['list.focusFirst', 'list.expand']) {
+        try {
+          await vscode.commands.executeCommand(command);
+        } catch {
+          // 仅用于截图验证，命令不存在时忽略
+        }
+        await delay(500);
+      }
     }
     console.log(`VISUAL_READY:${visual}`);
     await delay(120000);

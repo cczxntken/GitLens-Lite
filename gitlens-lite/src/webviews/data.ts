@@ -1,11 +1,9 @@
 import { Config } from '../config';
 import { ConfigKeys } from '../constants';
 import { authorInitials, formatDateTime, formatRelativeDate } from '../git/formats';
-import { computeGraphLayout } from '../git/graphLayout';
-import type { GitCommit, GitCommitDetails, GitRef } from '../git/models';
+import type { GitCommitDetails, GitRef } from '../git/models';
 import { getWebRemote } from '../git/remote';
 import type { GitRepository } from '../services/gitService';
-import { GitService } from '../services/gitService';
 import { getAvatarUrl } from '../services/avatar';
 
 export interface CommitDetailsPayload {
@@ -39,39 +37,6 @@ export interface CommitDetailsPayload {
     deletions: number;
     binary: boolean;
   }>;
-}
-
-export interface GraphCommitRow {
-  sha: string;
-  shortSha: string;
-  subject: string;
-  author: string;
-  authorInitials: string;
-  authorAvatar?: string;
-  relative: string;
-  absolute: string;
-  refs: Array<{ type: GitRef['type']; name: string }>;
-  lane: number;
-  passThrough: number[];
-  edges: Array<{ lane: number }>;
-  isHead: boolean;
-}
-
-export interface GraphPayload {
-  placement: 'view' | 'panel';
-  root: string;
-  repoName: string;
-  currentBranch?: string;
-  repos: Array<{ root: string; name: string; branch?: string }>;
-  rows: GraphCommitRow[];
-  laneCount: number;
-  laneWidth: number;
-  rowHeight: number;
-  graphWidth: number;
-  total: number;
-  limit: number;
-  truncated: boolean;
-  locale: string;
 }
 
 function avatarsEnabled(): boolean {
@@ -124,63 +89,3 @@ export async function createCommitDetailsPayload(
   };
 }
 
-export async function createGraphPayload(
-  repository: GitRepository,
-  placement: 'view' | 'panel',
-  locale: string,
-): Promise<GraphPayload> {
-  const limit = Config.get(ConfigKeys.graphLimit, 500);
-  const [commits, currentBranch, repoOptions] = await Promise.all([
-    repository.getGraphCommits(limit),
-    repository.getCurrentBranch(),
-    Promise.all(
-      GitService.repositories.map(async repo => ({
-        root: repo.root,
-        name: repo.name,
-        branch: await repo.getCurrentBranch(),
-      })),
-    ),
-  ]);
-
-  const layout = computeGraphLayout(commits);
-  const laneWidth = layout.laneCount > 12 ? 9 : 16;
-  const graphWidth = Math.max(52, Math.min(layout.laneCount * laneWidth + 16, 280));
-  const rows: GraphCommitRow[] = commits.map((commit, index) => {
-    const layoutRow = layout.rows[index];
-    const avatar = avatarsEnabled() && commit.authorEmail ? getAvatarUrl(commit.authorEmail, 36) : undefined;
-    return {
-      sha: commit.sha,
-      shortSha: commit.shortSha,
-      subject: commit.subject,
-      author: commit.author,
-      authorInitials: authorInitials(commit.author),
-      authorAvatar: avatar,
-      relative: formatRelativeDate(commit.authorDate, locale),
-      absolute: formatDateTime(commit.authorDate, locale),
-      refs: commit.refs.map(ref => ({ type: ref.type, name: ref.name })),
-      lane: layoutRow?.lane ?? 0,
-      passThrough: layoutRow?.passThrough ?? [],
-      edges: layoutRow?.edges ?? [],
-      isHead: commit.refs.some(ref => ref.type === 'head'),
-    };
-  });
-
-  return {
-    placement,
-    root: repository.root,
-    repoName: repository.name,
-    currentBranch,
-    repos: repoOptions,
-    rows,
-    laneCount: layout.laneCount,
-    laneWidth,
-    rowHeight: 30,
-    graphWidth,
-    total: commits.length,
-    limit,
-    truncated: commits.length >= limit,
-    locale,
-  };
-}
-
-export type { GitCommit };

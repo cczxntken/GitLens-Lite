@@ -13,7 +13,7 @@ import {
 } from 'vscode';
 import type { AnnotationsController } from '../annotations/annotationsController';
 import { Config } from '../config';
-import { Commands, Views } from '../constants';
+import { Commands } from '../constants';
 import { formatRelativeDate, truncateText } from '../git/formats';
 import type { GitCommit, GitCommitDetails } from '../git/models';
 import { getWebRemote, type WebRemote } from '../git/remote';
@@ -23,8 +23,6 @@ import { GitService, type GitRepository } from '../services/gitService';
 import type { ViewsController } from '../views';
 import type { GitCodeLensProvider } from '../features/codeLens';
 import type { CommitDetailsController } from '../webviews/commitDetailsPanel';
-import { GraphPanel } from '../webviews/graphPanel';
-import type { GraphViewProvider } from '../webviews/graphView';
 
 interface CommandArgs {
   root?: string;
@@ -46,7 +44,6 @@ export interface CommandServices {
   views: ViewsController;
   codeLens: GitCodeLensProvider;
   commitDetails: CommitDetailsController;
-  graphView: GraphViewProvider;
 }
 
 function readArgs(value: unknown): CommandArgs {
@@ -250,8 +247,6 @@ function refreshAll(services: CommandServices): void {
   GitService.refresh();
   services.views.refreshAll();
   services.codeLens.refresh();
-  services.graphView.refresh();
-  GraphPanel.refreshCurrent();
   services.annotations.updateGlobalContext();
 }
 
@@ -353,19 +348,6 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     const commits = await repository.getLineHistory(uri.fsPath, line, 20);
     const picked = await pickCommit(repository, commits, `第 ${line} 行的提交历史`);
     if (picked != null) await showCommit(repository, picked.sha);
-  });
-
-  register(Commands.showGraph, async arg => {
-    const args = readArgs(arg);
-    const repository = await getRepository(args);
-    if (repository == null) {
-      void window.showWarningMessage('GitLens Lite: 当前没有可用的 Git 仓库。');
-      return;
-    }
-    services.graphView.setRoot(repository.root);
-    GraphPanel.show(services.extensionUri, repository.root, (root, sha) => {
-      void services.commitDetails.show(root, sha);
-    });
   });
 
   register(Commands.refresh, () => {
@@ -612,7 +594,7 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     if (repository == null) return;
 
     interface PaletteItem extends QuickPickItem {
-      mode: 'terminal' | 'fetch' | 'graph' | 'branch';
+      mode: 'terminal' | 'fetch' | 'branch';
       command?: string;
       requiresConfirm?: boolean;
     }
@@ -626,7 +608,6 @@ export function registerCommands(dependencies: CommandServices): Disposable {
       { label: '贮藏工作区更改', description: 'git stash push', iconPath: new ThemeIcon('archive'), mode: 'terminal', command: 'git stash push', requiresConfirm: true },
       { label: '应用最新贮藏', description: 'git stash pop', iconPath: new ThemeIcon('archive'), mode: 'terminal', command: 'git stash pop', requiresConfirm: true },
       { label: '切换分支…', iconPath: new ThemeIcon('git-branch'), mode: 'branch' },
-      { label: '打开提交图', iconPath: new ThemeIcon('git-branch'), mode: 'graph' },
     ];
 
     const picked = await window.showQuickPick(items, {
@@ -643,10 +624,6 @@ export function registerCommands(dependencies: CommandServices): Disposable {
       await commands.executeCommand(Commands.checkoutBranch);
       return;
     }
-    if (picked.mode === 'graph') {
-      await commands.executeCommand(Commands.showGraph);
-      return;
-    }
     if (picked.command == null) return;
 
     if (picked.requiresConfirm) {
@@ -657,25 +634,6 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     const terminal = window.createTerminal({ name: `GitLens Lite · ${repository.name}`, cwd: repository.root });
     terminal.show();
     terminal.sendText(picked.command);
-  });
-
-  register(Commands.selectRepository, async () => {
-    if (GitService.repositories.length === 0) {
-      void window.showWarningMessage('GitLens Lite: 当前没有检测到 Git 仓库。');
-      return;
-    }
-    const picked = await window.showQuickPick(
-      GitService.repositories.map(repository => ({
-        label: repository.name,
-        description: repository.displayPath,
-        root: repository.root,
-      })),
-      { placeHolder: '选择要在提交图中显示的仓库', matchOnDescription: true },
-    );
-    if (picked == null) return;
-    services.graphView.setRoot(picked.root);
-    await commands.executeCommand(`${Views.graph}.focus`);
-    services.graphView.refresh();
   });
 
   register(Commands.openSettings, async () => {

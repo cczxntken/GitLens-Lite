@@ -2,7 +2,7 @@ import { Config } from '../config';
 import { ConfigKeys } from '../constants';
 import { GitService, type GitRepository } from '../services/gitService';
 import { BaseViewProvider, type GitViewNode } from './base';
-import { commitItem, groupItem, messageItem, repositoryItem, statusFileItem } from './treeItems';
+import { commitItems, groupItem, messageItem, repositoryItem, statusFileItem } from './treeItems';
 
 export class RepositoriesViewProvider extends BaseViewProvider {
   async getChildren(element?: GitViewNode): Promise<GitViewNode[]> {
@@ -41,7 +41,7 @@ export class RepositoriesViewProvider extends BaseViewProvider {
       nodes.push(
         groupItem(
           '最近提交',
-          async () => commits.map(commit => commitItem(repository, commit)),
+          async () => commitItems(repository, commits),
           { description: `${commits.length} 个`, icon: 'history', id: `${repository.root}:recent-commits` },
         ),
       );

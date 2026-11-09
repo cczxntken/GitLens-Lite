@@ -51,8 +51,8 @@ export class CommitDetailsController implements Disposable {
         },
       );
       this._panel.iconPath = Uri.joinPath(this._extensionUri, 'media/icon.png');
-      this._panel.webview.html = getWebviewHtml(this._panel.webview, this._extensionUri, 'commitDetails');
       this._panel.webview.onDidReceiveMessage(message => void this._onMessage(message as WebviewMessage));
+      this._panel.webview.html = getWebviewHtml(this._panel.webview, this._extensionUri);
       this._panel.onDidDispose(() => {
         this._panel = undefined;
         this._ready = false;
@@ -116,6 +116,7 @@ export class CommitDetailsController implements Disposable {
 
   private async _onMessage(message: WebviewMessage): Promise<void> {
     if (message.type === 'ready') {
+      if (this._ready) return;
       this._ready = true;
       await this._send();
       return;

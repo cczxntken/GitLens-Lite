@@ -61,16 +61,7 @@ GitLens 是 GitKraken 维护的 VS Code Git 增强插件，社区版覆盖 blame
 - 状态栏：`$(git-commit) 作者, 相对时间`，右侧对齐；tooltip 为 Markdown，包含头像、提交信息、引用与命令。
 - 颜色、字体、对齐方式均可配置。
 
-### 2.5 提交图
-
-官方预览：`docs/research/graph-preview.png`
-
-- 深色表格：左侧泳道（SVG 曲线/圆点）、引用标签（HEAD/本地分支/远程/标签）、提交信息、作者头像、相对时间、哈希、变更统计。
-- 泳道色 `gitlens.graphLane1Color` … `graphLane10Color`：dark 例如 `#18D1D1`、`#45C6FE`、`#98B5FE`，light 为更深的同色系。
-- 引用标签为小圆角 pill：HEAD 绿、分支蓝、远程紫、标签黄；行高紧凑、表头吸顶。
-- 顶部工具栏包含仓库/分支选择、搜索、刷新、设置、视图切换等大量操作。
-
-### 2.6 提交详情
+### 2.5 提交详情
 
 从提交详情 Webview 的 CSS/HTML 与官方界面观察：
 
@@ -100,7 +91,7 @@ GitLens 是 GitKraken 维护的 VS Code Git 增强插件，社区版覆盖 blame
    Git Execution（child_process / API）
    ```
 
-4. **Webview**：统一 Supertalk RPC；Lit + signals；独立 webpack 构建；提交图另有 ledger-diff + 布局引擎。
+4. **Webview**：统一 Supertalk RPC；Lit + signals；独立 webpack 构建；状态通过 RPC 服务同步。
 5. **缓存**：`GitCache` 仓库级缓存、`PromiseCache` 请求去重、`@memoize`、VS Code storage 持久化。
 6. **模型**：`GitCommit`、`GitBranch`、`GitTag`、`GitRemote`、`GitStashCommit`、`GitContributor` 等不可变模型。
 7. **视图**：Commits/Branches/Remotes/Stashes/Tags/Worktrees/Contributors/Repositories，均实现 `TreeDataProvider`，节点分层组织。
@@ -118,7 +109,7 @@ GitLens 是 GitKraken 维护的 VS Code Git 增强插件，社区版覆盖 blame
 | 侧边栏视图 | 8+ 视图 | 7 个 SCM 视图 + 3 个独立视图 | 树节点分层、多仓库 |
 | 文件/行历史 | ✅ | ✅ | 跟随编辑器/光标 |
 | 提交详情 | ✅ Webview | ✅ Webview | 原生 HTML/CSS/JS |
-| 提交图 | Pro / 复杂表格 | ✅ 简化 | SVG 多泳道、搜索、仓库切换 |
+| 提交图 | Pro / 复杂表格 | ❌ 未实现 | 按需求移除，不参与本次复刻 |
 | Rebase / Worktree / PR / AI | ✅（部分 Pro） | ❌ | 明确不在本复刻范围 |
 | Git 命令面板 | 100+ 操作 | 简化 | 常用操作 + 终端执行 |
 
@@ -142,6 +133,5 @@ GitLens 是 GitKraken 维护的 VS Code Git 增强插件，社区版覆盖 blame
 | package.json | https://raw.githubusercontent.com/gitkraken/vscode-gitlens/main/package.json | 2026-11-09 |
 | 注解实现 | https://raw.githubusercontent.com/gitkraken/vscode-gitlens/main/src/annotations/annotations.ts | 2026-11-09 |
 | gutter 注解 | https://raw.githubusercontent.com/gitkraken/vscode-gitlens/main/src/annotations/gutterBlameAnnotationProvider.ts | 2026-11-09 |
-| 提交图预览 | https://raw.githubusercontent.com/gitkraken/vscode-gitlens/main/images/docs/commit-graph-preview.png | 2026-11-09 |
 
 本机样本：`~/.vscode/extensions/eamodio.gitlens-19.5.0`（安装于 2026-11-02）。

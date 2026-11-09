@@ -3,7 +3,6 @@ const path = require('node:path');
 
 const endpoint = process.env.CDP_ENDPOINT || 'http://127.0.0.1:9333';
 const output = process.env.SCREENSHOT_OUTPUT || path.join(__dirname, '../../.tmp-screenshot.png');
-const pageFilter = process.env.SCREENSHOT_PAGE || '';
 
 async function getTargets() {
   const response = await fetch(`${endpoint}/json/list`);
@@ -52,17 +51,10 @@ async function main() {
     const client = await connect(target.webSocketDebuggerUrl);
     await client.send('Runtime.enable');
     const result = await client.send('Runtime.evaluate', {
-      expression: 'JSON.stringify({ready: document.readyState, app: document.querySelector(".graph-app") != null, details: document.querySelector(".commit-app") != null, html: document.body.innerText.slice(0, 200)})',
+      expression: 'JSON.stringify({ready: document.readyState, details: document.querySelector(".commit-app") != null, html: document.body.innerText.slice(0, 200)})',
       returnByValue: true,
     });
     console.log('webview:', target.url, result.result?.value);
-    if ((pageFilter === 'graph' && result.result?.value?.includes('"app":true')) ||
-        (pageFilter === 'details' && result.result?.value?.includes('"details":true')) ||
-        !pageFilter) {
-      if (target.webSocketDebuggerUrl && pageFilter) {
-        // 直接截取 webview 页面
-      }
-    }
     client.close();
   }
 

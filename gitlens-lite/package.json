@@ -1,8 +1,8 @@
 {
   "name": "gitlens-lite",
   "displayName": "GitLens Lite",
-  "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交详情与提交图。",
-  "version": "1.0.0",
+  "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交详情。",
+  "version": "1.1.0",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -18,7 +18,6 @@
     "blame",
     "annotations",
     "history",
-    "graph",
     "gitlens"
   ],
   "galleryBanner": {
@@ -55,7 +54,7 @@
           "gitlens-lite.avatars.enabled": {
             "type": "boolean",
             "default": true,
-            "markdownDescription": "在悬停提示、提交详情与提交图中显示 Gravatar 头像；无法加载时回退为作者姓名首字母。",
+            "markdownDescription": "在文件历史、行历史、提交/贡献者列表、悬停提示与提交详情中显示 Gravatar 头像；无法加载时回退为作者姓名首字母。头像会缓存在扩展全局存储中。",
             "scope": "window",
             "order": 2
           },
@@ -298,29 +297,6 @@
             "order": 5
           }
         }
-      },
-      {
-        "id": "gitlens-lite-graph",
-        "title": "提交图",
-        "order": 9,
-        "properties": {
-          "gitlens-lite.graph.limit": {
-            "type": "number",
-            "default": 500,
-            "minimum": 50,
-            "maximum": 3000,
-            "markdownDescription": "提交图最多加载的提交数量。",
-            "scope": "window",
-            "order": 1
-          },
-          "gitlens-lite.graph.showAllBranches": {
-            "type": "boolean",
-            "default": true,
-            "markdownDescription": "提交图显示所有分支；关闭后仅显示当前分支。",
-            "scope": "window",
-            "order": 2
-          }
-        }
       }
     ],
     "colors": [
@@ -386,114 +362,6 @@
           "light": "#00BCF299",
           "highContrast": "#00BCF299"
         }
-      },
-      {
-        "id": "gitlensLite.graphLane1Color",
-        "description": "提交图第 1 条泳道颜色。",
-        "defaults": {
-          "light": "#15a0bf",
-          "dark": "#18D1D1",
-          "highContrast": "#18D1D1"
-        }
-      },
-      {
-        "id": "gitlensLite.graphLane2Color",
-        "description": "提交图第 2 条泳道颜色。",
-        "defaults": {
-          "light": "#0669f7",
-          "dark": "#45C6FE",
-          "highContrast": "#45C6FE"
-        }
-      },
-      {
-        "id": "gitlensLite.graphLane3Color",
-        "description": "提交图第 3 条泳道颜色。",
-        "defaults": {
-          "light": "#8e00c2",
-          "dark": "#98B5FE",
-          "highContrast": "#98B5FE"
-        }
-      },
-      {
-        "id": "gitlensLite.graphLane4Color",
-        "description": "提交图第 4 条泳道颜色。",
-        "defaults": {
-          "light": "#c517b6",
-          "dark": "#C9A1FE",
-          "highContrast": "#C9A1FE"
-        }
-      },
-      {
-        "id": "gitlensLite.graphLane5Color",
-        "description": "提交图第 5 条泳道颜色。",
-        "defaults": {
-          "light": "#d90171",
-          "dark": "#F58FD7",
-          "highContrast": "#F58FD7"
-        }
-      },
-      {
-        "id": "gitlensLite.graphLane6Color",
-        "description": "提交图第 6 条泳道颜色。",
-        "defaults": {
-          "light": "#cd0101",
-          "dark": "#FE949D",
-          "highContrast": "#FE949D"
-        }
-      },
-      {
-        "id": "gitlensLite.graphLane7Color",
-        "description": "提交图第 7 条泳道颜色。",
-        "defaults": {
-          "light": "#f25d2e",
-          "dark": "#FE9B5E",
-          "highContrast": "#FE9B5E"
-        }
-      },
-      {
-        "id": "gitlensLite.graphLane8Color",
-        "description": "提交图第 8 条泳道颜色。",
-        "defaults": {
-          "light": "#f2ca33",
-          "dark": "#E0B027",
-          "highContrast": "#E0B027"
-        }
-      },
-      {
-        "id": "gitlensLite.graphLane9Color",
-        "description": "提交图第 9 条泳道颜色。",
-        "defaults": {
-          "light": "#7bd938",
-          "dark": "#A6C750",
-          "highContrast": "#A6C750"
-        }
-      },
-      {
-        "id": "gitlensLite.graphLane10Color",
-        "description": "提交图第 10 条泳道颜色。",
-        "defaults": {
-          "light": "#2ece9d",
-          "dark": "#4DD494",
-          "highContrast": "#4DD494"
-        }
-      },
-      {
-        "id": "gitlensLite.graphChangesAddedColor",
-        "description": "提交图中新增行数的颜色。",
-        "defaults": {
-          "light": "#2da44e",
-          "dark": "#347d39",
-          "highContrast": "#347d39"
-        }
-      },
-      {
-        "id": "gitlensLite.graphChangesDeletedColor",
-        "description": "提交图中删除行数的颜色。",
-        "defaults": {
-          "light": "#cf222e",
-          "dark": "#c93c37",
-          "highContrast": "#c93c37"
-        }
       }
     ],
     "commands": [
@@ -547,12 +415,6 @@
         "command": "gitlens-lite.showLineHistory",
         "title": "显示行历史",
         "category": "GitLens Lite"
-      },
-      {
-        "command": "gitlens-lite.showGraph",
-        "title": "打开提交图",
-        "category": "GitLens Lite",
-        "icon": "$(git-branch)"
       },
       {
         "command": "gitlens-lite.refresh",
@@ -622,11 +484,6 @@
         "title": "Git 命令面板",
         "category": "GitLens Lite",
         "icon": "$(terminal)"
-      },
-      {
-        "command": "gitlens-lite.selectRepository",
-        "title": "选择仓库",
-        "category": "GitLens Lite"
       },
       {
         "command": "gitlens-lite.openSettings",
@@ -728,11 +585,6 @@
           "group": "2_history@2"
         },
         {
-          "command": "gitlens-lite.showGraph",
-          "when": "gitlens-lite:hasRepository",
-          "group": "2_history@3"
-        },
-        {
           "command": "gitlens-lite.diffWithPrevious",
           "when": "gitlens-lite:activeGitFile",
           "group": "3_compare@1"
@@ -773,11 +625,6 @@
       ],
       "scm/title": [
         {
-          "command": "gitlens-lite.showGraph",
-          "when": "gitlens-lite:hasRepository",
-          "group": "navigation@1"
-        },
-        {
           "command": "gitlens-lite.fetch",
           "when": "gitlens-lite:hasRepository",
           "group": "navigation@2"
@@ -790,13 +637,8 @@
       ],
       "view/title": [
         {
-          "command": "gitlens-lite.showGraph",
-          "when": "view == gitlens-lite.views.commits && gitlens-lite:hasRepository",
-          "group": "navigation@1"
-        },
-        {
           "command": "gitlens-lite.refresh",
-          "when": "view == gitlens-lite.views.repositories || view == gitlens-lite.views.commits || view == gitlens-lite.views.branches || view == gitlens-lite.views.remotes || view == gitlens-lite.views.stashes || view == gitlens-lite.views.tags || view == gitlens-lite.views.contributors || view == gitlens-lite.views.fileHistory || view == gitlens-lite.views.lineHistory || view == gitlens-lite.views.graph",
+          "when": "view == gitlens-lite.views.repositories || view == gitlens-lite.views.commits || view == gitlens-lite.views.branches || view == gitlens-lite.views.remotes || view == gitlens-lite.views.stashes || view == gitlens-lite.views.tags || view == gitlens-lite.views.contributors || view == gitlens-lite.views.fileHistory || view == gitlens-lite.views.lineHistory",
           "group": "navigation@2"
         },
         {
@@ -859,13 +701,6 @@
     },
     "views": {
       "gitlens-lite": [
-        {
-          "id": "gitlens-lite.views.graph",
-          "name": "提交图",
-          "type": "webview",
-          "contextualTitle": "GitLens Lite",
-          "icon": "media/activity-bar.svg"
-        },
         {
           "id": "gitlens-lite.views.fileHistory",
           "name": "文件历史",

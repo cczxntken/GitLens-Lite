@@ -18,16 +18,6 @@
   --gl-radius-xs: 3px;
   --gl-radius-sm: 5px;
   --gl-radius-md: 8px;
-  --gl-lane-1: var(--vscode-gitlensLite-graphLane1Color, #18d1d1);
-  --gl-lane-2: var(--vscode-gitlensLite-graphLane2Color, #45c6fe);
-  --gl-lane-3: var(--vscode-gitlensLite-graphLane3Color, #98b5fe);
-  --gl-lane-4: var(--vscode-gitlensLite-graphLane4Color, #c9a1fe);
-  --gl-lane-5: var(--vscode-gitlensLite-graphLane5Color, #f58fd7);
-  --gl-lane-6: var(--vscode-gitlensLite-graphLane6Color, #fe949d);
-  --gl-lane-7: var(--vscode-gitlensLite-graphLane7Color, #fe9b5e);
-  --gl-lane-8: var(--vscode-gitlensLite-graphLane8Color, #e0b027);
-  --gl-lane-9: var(--vscode-gitlensLite-graphLane9Color, #a6c750);
-  --gl-lane-10: var(--vscode-gitlensLite-graphLane10Color, #4dd494);
 }
 
 * {

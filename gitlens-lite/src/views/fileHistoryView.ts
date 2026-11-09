@@ -3,7 +3,7 @@ import { Config } from '../config';
 import { ConfigKeys } from '../constants';
 import { GitService } from '../services/gitService';
 import { BaseViewProvider, type GitViewNode } from './base';
-import { commitItem, messageItem } from './treeItems';
+import { commitItems, messageItem } from './treeItems';
 
 export class FileHistoryViewProvider extends BaseViewProvider {
   async getChildren(element?: GitViewNode): Promise<GitViewNode[]> {
@@ -20,6 +20,6 @@ export class FileHistoryViewProvider extends BaseViewProvider {
     if (commits.length === 0) {
       return [messageItem('该文件还没有提交历史', 'history')];
     }
-    return commits.map(commit => commitItem(repository, commit));
+    return commitItems(repository, commits);
   }
 }

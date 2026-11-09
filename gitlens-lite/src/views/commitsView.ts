@@ -3,7 +3,7 @@ import { ConfigKeys } from '../constants';
 import type { GitRepository } from '../services/gitService';
 import { BaseViewProvider, type GitViewNode } from './base';
 import { repositoriesOrBuild } from './helpers';
-import { commitItem, groupItem, messageItem } from './treeItems';
+import { commitItems, groupItem, messageItem } from './treeItems';
 
 export class CommitsViewProvider extends BaseViewProvider {
   async getChildren(element?: GitViewNode): Promise<GitViewNode[]> {
@@ -23,7 +23,7 @@ export class CommitsViewProvider extends BaseViewProvider {
     }
 
     return [
-      groupItem(currentBranch ? `当前分支：${currentBranch}` : 'HEAD（分离）', async () => commits.map(commit => commitItem(repository, commit)), {
+      groupItem(currentBranch ? `当前分支：${currentBranch}` : 'HEAD（分离）', async () => commitItems(repository, commits), {
         description: `${commits.length} 个提交`,
         icon: 'git-branch',
         id: `${repository.root}:commits`,

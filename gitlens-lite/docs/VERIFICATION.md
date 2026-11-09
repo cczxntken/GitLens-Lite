@@ -20,10 +20,13 @@ $ npm run compile
 
 ## 2. 单元测试
 
+> 提交图功能已按需求移除；本节及以后不再包含 graph 视图、命令、配置与测试。
+
+
 ```text
 $ npm run test:unit
-tests 22
-pass 22
+tests 19
+pass 19
 fail 0
 ```
 
@@ -64,13 +67,11 @@ Exit code: 0
 | `api.getRepositories()` | 发现 1 个仓库，当前分支 `main` |
 | 打开 `a.txt` | 成功 |
 | `api.getBlame(a.txt)` | 4 行，作者 `Test User`，≥2 个 hunk |
-| `api.getGraph(root)` | ≥4 个提交，≥1 条泳道 |
 | `api.getCommitDetails(root, sha)` | 含 `a.txt` 文件 |
 | 聚焦 `commits` / `fileHistory` 视图 | 命令执行无异常 |
 | 切换文件追溯/热力图/更改（开/关） | 命令执行无异常 |
 | `diffWithPrevious` | 通过 `gitlens-lite:` 虚拟文档打开 `a.txt` diff 标签页 |
 | `showCommitDetails` | 打开标题为 `shortSha · subject` 的面板 |
-| `showGraph` | 打开标题为 `提交图 · repo` 的面板 |
 | `api.getStatus(root)` | 含 `untracked.txt`（untracked） |
 | 未跟踪文件 blame | 返回 `undefined` |
 
@@ -78,12 +79,12 @@ Exit code: 0
 
 ## 4. 可视化验证
 
-使用 `GITLENS_LITE_VISUAL=graph|details|annotations|changes` 启动集成测试，保留真实扩展宿主窗口；通过 `--remote-debugging-port=9333` 与 CDP 截取主窗口。
+使用 `GITLENS_LITE_VISUAL=details|annotations|changes` 启动集成测试，保留真实扩展宿主窗口；通过 `--remote-debugging-port=9333` 与 CDP 截取主窗口。
 
 截图文件：
 
-- `docs/screenshots/commit-graph.png`：提交图面板，5 个提交、2 条泳道、HEAD/主分支/feature/tag 引用、Gravatar 头像、搜索与仓库切换。
-- `docs/screenshots/annotations.png`：文件追溯列 + 热力图 + 当前行行尾追溯 + 行高亮 + CodeLens + 状态栏 + 文件/行历史视图。
+- `docs/screenshots/annotations.png`：文件追溯列 + 热力图 + 当前行行尾追溯 + 行高亮 + CodeLens + 状态栏 + 文件/行历史视图（含提交人头像）。
+- `docs/screenshots/file-history-files.png`：文件历史提交展开后的文件列表，显示 C# 文件类型图标、文件名、相对路径与 +/− 统计。
 - `docs/screenshots/commit-details.png`：提交详情面板，作者卡片、哈希复制、统计、文件列表、父提交/提交者信息。
 
 观察结果：
@@ -91,8 +92,7 @@ Exit code: 0
 - 行尾追溯紧跟代码，颜色/间距与 GitLens 规范一致；未提交文案与配置已接入。
 - 追溯列在代码左侧形成独立列，代码整体右移，符合 GitLens 的 `before` 伪 gutter 行为。
 - 热力图按年龄着色，带左侧色条、概览标尺与文字淡出。
-- 状态栏项、CodeLens、文件历史/行历史均正确出现。
-- 提交图泳道、引用 pill、作者头像、相对时间与哈希列渲染正常。
+- 状态栏项、CodeLens、文件历史/行历史均正确出现；文件/行历史中的提交人头像来自 Gravatar 缓存。
 - 提交详情面板无溢出，文件行可点击打开 diff（由命令实现）。
 
 ## 5. 验证中发现并修复的问题
@@ -100,26 +100,36 @@ Exit code: 0
 | 问题 | 现象 | 修复 |
 | --- | --- | --- |
 | 颜色 ID 含 `-` | 扩展加载告警：`'configuration.colors.id' must only contain letters, digits and dots` | 全部贡献颜色改为 `gitlensLite.*`，同步 `ThemeColor` 与 CSS 变量 |
-| Webview 内联 SVG 未限制尺寸 | 头部/空状态图标按默认 300×150 渲染，撑开布局 | 为 `.gl-btn svg`、`.repo-line > svg`、`.empty-icon svg` 等添加固定尺寸 |
 | 集成测试仓库合并冲突 | 两个分支同时修改 `b.txt` 导致 `git merge` 失败 | feature 分支改用独立文件 `feature.txt` |
 | Electron Node 模式 | `spawn ... ENOENT` / 工作区被当作模块执行 | 启动前删除 `ELECTRON_RUN_AS_NODE`，并使用 `Contents/MacOS/Code` |
 | 测试临时目录被打包 | VSIX 包含 `.tmp-workspace` | 清理临时目录并在 `.vscodeignore` 增加 `**/*.map` 等规则 |
 
-## 6. 打包
+## 6. 头像验证
+
+- 集成测试聚焦文件历史视图后，全局存储生成 `User/globalStorage/local.gitlens-lite/avatars/<md5>.png`，说明头像下载与磁盘缓存生效。
+- `docs/screenshots/annotations.png` 中文件历史、行历史两处均显示提交人头像；离线/下载失败时回退为同目录下的 `<md5>-initials.svg`。
+
+## 7. 打包
 
 ```text
 $ npm run package
-DONE Packaged: /Users/yangzhanying/Documents/gitlens-lite/gitlens-lite-1.0.0.vsix
+DONE Packaged: /Users/yangzhanying/Documents/gitlens-lite/gitlens-lite-1.1.0.vsix
 ```
 
-- 打包结果：19 个文件，约 690 KB。
+- 打包结果：17 个文件，约 517 KB（版本 1.1.0）。
 - 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。
 
-## 7. 未覆盖/已知风险
+## 8. Qoder 环境说明
+
+- 用户环境中的 Qoder IDE 1.39.1（VS Code 1.106.3 内核）实测：**所有扩展 Webview 均无法加载内容**。最小 Webview 扩展同样空白，排除本项目 HTML/CSS/数据问题；Qoder 的 webview 宿主页停留在脚本外壳，未创建 active-frame。
+- 相关公开问题可参考 [Qoder 论坛的 webview service worker 报告](https://forum.qoder.com/t/1-34-0-linux-all-webviews-fail-webviewprotocolprovider-sends-the-whole-pooled-arraybuffer-service-worker-js-fails-to-parse/13425)（访问于 2026-11-09）。
+- 因此已按用户要求移除提交图；提交详情 Webview 在 Qoder 中也会空白，建议在 VS Code 中使用该插件，或后续为提交详情增加文本/QuickPick 回退。
+
+## 9. 未覆盖/已知风险
 
 - 未在 Windows/Linux 或远程 SSH 场景实机验证；路径处理使用 `path` 模块与 POSIX 相对路径转换，逻辑上兼容。
-- 未对 10 万行级文件做性能基准；追溯列与热力图采用可视区域切片，提交图上限 500/3000。
+- 未对 10 万行级文件做性能基准；追溯列与热力图采用可视区域切片。
 - 未测试真实 GitHub/GitLab 私有仓库的浏览器跳转（只做 URL 生成，不做网络请求）。
 - 未测试多根工作区与 worktree 的交互式操作；仓库发现与 common dir 监听已按 worktree 结构实现。

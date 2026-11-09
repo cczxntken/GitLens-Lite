@@ -1,7 +1,7 @@
 import { window } from 'vscode';
 import { GitService } from '../services/gitService';
 import { BaseViewProvider, type GitViewNode } from './base';
-import { commitItem, messageItem } from './treeItems';
+import { commitItems, messageItem } from './treeItems';
 
 export class LineHistoryViewProvider extends BaseViewProvider {
   async getChildren(element?: GitViewNode): Promise<GitViewNode[]> {
@@ -18,6 +18,6 @@ export class LineHistoryViewProvider extends BaseViewProvider {
     if (commits.length === 0) {
       return [messageItem('该行还没有提交历史', 'git-commit')];
     }
-    return commits.map(commit => commitItem(repository, commit));
+    return commitItems(repository, commits);
   }
 }

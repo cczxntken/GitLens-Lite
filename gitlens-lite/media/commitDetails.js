@@ -2,6 +2,23 @@
   const vscode = acquireVsCodeApi();
   const app = document.getElementById('app');
   let payload = null;
+  let settled = false;
+  let handshakeAttempts = 0;
+  const handshakeTimer = setInterval(() => {
+    if (settled) return;
+    handshakeAttempts += 1;
+    if (handshakeAttempts > 40) {
+      clearInterval(handshakeTimer);
+      return;
+    }
+    vscode.postMessage({ type: 'ready' });
+  }, 500);
+
+  function settle() {
+    if (settled) return;
+    settled = true;
+    clearInterval(handshakeTimer);
+  }
 
   const icons = {
     copy:
@@ -99,6 +116,7 @@
   }
 
   function render(data) {
+    settle();
     payload = data;
     document.body.dataset.placement = data.placement || 'panel';
     const parents = data.parents || [];
@@ -195,6 +213,7 @@
   }
 
   function renderError(message) {
+    settle();
     app.className = 'graph-empty';
     app.innerHTML = `<div class="empty-state">
       <span class="empty-icon">${icon('commit')}</span>
@@ -265,6 +284,8 @@
       render(message.payload);
     } else if (message.type === 'error') {
       renderError(message.message);
+    } else if (message.type === 'ping') {
+      vscode.postMessage({ type: 'ready' });
     }
   });
 
