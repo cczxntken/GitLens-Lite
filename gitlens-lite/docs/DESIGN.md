@@ -182,6 +182,8 @@ activate()
 
 节点 `data` 携带 `{root, sha, path, branch}`，以便 `view/item/context` 菜单命令通过 TreeItem 参数拿到数据；同时 `TreeItem.command.arguments` 保证点击行为。
 
+文件/行历史不直接读取当前活动编辑器，而是由 `HistoryTarget` 记录最近的真实 `file` 编辑器路径与行号；diff、Webview、设置页等虚拟编辑器不会覆盖该目标。因此从提交文件列表打开 diff 后，左侧两个历史视图仍保持在原文件上。
+
 提交列表节点通过 `commitItems()` 批量解析作者头像：优先读取全局存储中的 Gravatar PNG，失败时生成彩色首字母 SVG；文件历史、行历史、提交、分支、标签、贡献者列表共用同一套缓存。
 
 提交的子文件节点只设置 `resourceUri`，让 VS Code 使用文件图标主题渲染 C#/CSV 等类型图标；`label` 为文件名，`description` 为 `+/−` 统计与相对目录。TreeView 的描述文本不支持分段着色，完整状态放在 tooltip 中。

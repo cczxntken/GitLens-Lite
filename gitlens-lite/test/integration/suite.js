@@ -124,6 +124,13 @@ async function run() {
         }
         await delay(500);
       }
+      // 打开提交中的文件，确认左侧文件/行历史仍然保留 a.txt。
+      await vscode.commands.executeCommand('gitlens-lite.openCommitFile', {
+        root,
+        sha: blame.lines[0].sha,
+        path: 'a.txt',
+      });
+      await delay(1200);
     }
     console.log(`VISUAL_READY:${visual}`);
     await delay(120000);

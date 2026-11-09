@@ -1,6 +1,7 @@
 import { window, workspace, type Disposable } from 'vscode';
 import { Views } from '../constants';
 import { GitService } from '../services/gitService';
+import { HistoryTarget } from './historyTarget';
 import { BaseViewProvider, type GitViewNode } from './base';
 import { BranchesViewProvider } from './branchesView';
 import { CommitsViewProvider } from './commitsView';
@@ -25,9 +26,9 @@ export class ViewsController implements Disposable {
 
   private readonly _disposables: Disposable[] = [];
   private _lineTimer: NodeJS.Timeout | undefined;
-  private _lastLine: number | undefined;
 
   constructor() {
+    HistoryTarget.update(window.activeTextEditor);
     const views: Array<[string, BaseViewProvider]> = [
       [Views.commits, this.commits],
       [Views.branches, this.branches],
@@ -46,16 +47,15 @@ export class ViewsController implements Disposable {
     this._disposables.push(
       GitService.onDidChange(() => this.refreshAll()),
       workspace.onDidSaveTextDocument(() => this.refreshAll()),
-      window.onDidChangeActiveTextEditor(() => {
+      window.onDidChangeActiveTextEditor(editor => {
+        // 只跟随真实文件；打开 diff/临时文档时保留当前文件的历史。
+        if (!HistoryTarget.update(editor)) return;
         this.fileHistory.refresh();
         this.lineHistory.refresh();
-        this._lastLine = undefined;
       }),
       window.onDidChangeTextEditorSelection(event => {
         if (event.textEditor !== window.activeTextEditor) return;
-        const line = event.textEditor.selection.active.line;
-        if (line === this._lastLine) return;
-        this._lastLine = line;
+        if (!HistoryTarget.update(event.textEditor)) return;
         if (this._lineTimer != null) clearTimeout(this._lineTimer);
         this._lineTimer = setTimeout(() => {
           this._lineTimer = undefined;

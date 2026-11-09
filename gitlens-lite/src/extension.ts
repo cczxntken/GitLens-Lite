@@ -18,6 +18,7 @@ import { GitContentProvider } from './services/gitContentProvider';
 import { GitService } from './services/gitService';
 import { AvatarService } from './services/avatarService';
 import { ViewsController } from './views';
+import { HistoryTarget } from './views/historyTarget';
 import { CommitDetailsController } from './webviews/commitDetailsPanel';
 
 export interface GitLensLiteRepositoryInfo {
@@ -93,6 +94,7 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
   });
 
   const workspaceFoldersListener = workspace.onDidChangeWorkspaceFolders(async () => {
+    HistoryTarget.clear();
     await GitService.refreshRepositories();
     views.refreshAll();
     codeLens.refresh();
