@@ -1,0 +1,17 @@
+.vscode-test/**
+.vscode/**
+.gitignore
+.npm-cache/**
+.tmp-*
+.tmp-*/**
+dist-test/**
+docs/research/**
+node_modules/**
+out/**
+src/**
+test/**
+tsconfig*.json
+esbuild.mjs
+package-lock.json
+**/*.map
+.DS_Store

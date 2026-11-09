@@ -1,0 +1,968 @@
+{
+  "name": "gitlens-lite",
+  "displayName": "GitLens Lite",
+  "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交详情与提交图。",
+  "version": "1.0.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.101.0",
+    "node": ">=20"
+  },
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "keywords": [
+    "git",
+    "blame",
+    "annotations",
+    "history",
+    "graph",
+    "gitlens"
+  ],
+  "galleryBanner": {
+    "color": "#3b1f5c",
+    "theme": "dark"
+  },
+  "icon": "media/icon.png",
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited"
+    }
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "configuration": [
+      {
+        "id": "gitlens-lite-general",
+        "title": "GitLens Lite",
+        "order": 1,
+        "properties": {
+          "gitlens-lite.enabled": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "启用 GitLens Lite 的编辑器注解与状态栏。关闭后视图仍可使用。",
+            "scope": "window",
+            "order": 1
+          },
+          "gitlens-lite.avatars.enabled": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "在悬停提示、提交详情与提交图中显示 Gravatar 头像；无法加载时回退为作者姓名首字母。",
+            "scope": "window",
+            "order": 2
+          },
+          "gitlens-lite.debug": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "在“GitLens Lite”输出通道中输出调试日志。",
+            "scope": "window",
+            "order": 3
+          }
+        }
+      },
+      {
+        "id": "gitlens-lite-current-line",
+        "title": "行尾追溯",
+        "order": 2,
+        "properties": {
+          "gitlens-lite.currentLine.enabled": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "在当前行行尾显示提交信息。",
+            "scope": "window",
+            "order": 1
+          },
+          "gitlens-lite.currentLine.format": {
+            "type": "string",
+            "default": "${author}, ${ago} • ${message}",
+            "markdownDescription": "行尾追溯格式。支持 `${author}`、`${authorEmail}`、`${authorInitials}`、`${ago}`、`${date}`、`${message}`、`${shortSha}`、`${sha}`。",
+            "scope": "window",
+            "order": 2
+          },
+          "gitlens-lite.currentLine.uncommittedChangesFormat": {
+            "type": "string",
+            "default": "未提交的更改",
+            "markdownDescription": "当前行存在未提交更改时显示的文本。留空则使用常规格式。",
+            "scope": "window",
+            "order": 3
+          },
+          "gitlens-lite.currentLine.fontSize": {
+            "type": "number",
+            "default": 0,
+            "markdownDescription": "行尾追溯字号（px），0 表示跟随编辑器字号。",
+            "scope": "window",
+            "order": 4
+          },
+          "gitlens-lite.currentLine.fontStyle": {
+            "type": "string",
+            "default": "normal",
+            "enum": [
+              "normal",
+              "italic"
+            ],
+            "markdownDescription": "行尾追溯字体样式。",
+            "scope": "window",
+            "order": 5
+          }
+        }
+      },
+      {
+        "id": "gitlens-lite-status-bar",
+        "title": "状态栏追溯",
+        "order": 3,
+        "properties": {
+          "gitlens-lite.statusBar.enabled": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "在状态栏显示当前行的提交信息。",
+            "scope": "window",
+            "order": 1
+          },
+          "gitlens-lite.statusBar.format": {
+            "type": "string",
+            "default": "${author}, ${ago}",
+            "markdownDescription": "状态栏追溯格式，支持与行尾追溯相同的占位符。",
+            "scope": "window",
+            "order": 2
+          },
+          "gitlens-lite.statusBar.alignment": {
+            "type": "string",
+            "default": "right",
+            "enum": [
+              "left",
+              "right"
+            ],
+            "markdownDescription": "状态栏项显示在左侧或右侧。",
+            "scope": "window",
+            "order": 3
+          }
+        }
+      },
+      {
+        "id": "gitlens-lite-hovers",
+        "title": "悬停提示",
+        "order": 4,
+        "properties": {
+          "gitlens-lite.hovers.enabled": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "悬停代码行时显示提交详情、变更统计与快捷操作。",
+            "scope": "window",
+            "order": 1
+          }
+        }
+      },
+      {
+        "id": "gitlens-lite-code-lens",
+        "title": "CodeLens",
+        "order": 5,
+        "properties": {
+          "gitlens-lite.codeLens.enabled": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "在文件顶部显示最近更改与作者数量。",
+            "scope": "window",
+            "order": 1
+          },
+          "gitlens-lite.codeLens.recentChange.enabled": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "显示最近一次更改文件的提交。",
+            "scope": "window",
+            "order": 2
+          },
+          "gitlens-lite.codeLens.authors.enabled": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "显示文件作者数量。",
+            "scope": "window",
+            "order": 3
+          }
+        }
+      },
+      {
+        "id": "gitlens-lite-file-blame",
+        "title": "文件追溯",
+        "order": 6,
+        "properties": {
+          "gitlens-lite.fileBlame.format": {
+            "type": "string",
+            "default": "${author}, ${ago}",
+            "markdownDescription": "文件追溯列的格式，支持与行尾追溯相同的占位符。",
+            "scope": "window",
+            "order": 1
+          },
+          "gitlens-lite.fileBlame.compact": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "压缩相邻且提交相同的追溯标注，仅在该段首行显示文本。",
+            "scope": "window",
+            "order": 2
+          },
+          "gitlens-lite.fileBlame.width": {
+            "type": "number",
+            "default": 22,
+            "minimum": 12,
+            "maximum": 60,
+            "markdownDescription": "文件追溯列宽度（字符数）。",
+            "scope": "window",
+            "order": 3
+          }
+        }
+      },
+      {
+        "id": "gitlens-lite-heatmap",
+        "title": "热力图",
+        "order": 7,
+        "properties": {
+          "gitlens-lite.heatmap.ageThreshold": {
+            "type": "number",
+            "default": 90,
+            "markdownDescription": "热力图的年龄阈值（天）：达到该天数后使用冷色。",
+            "scope": "window",
+            "order": 1
+          },
+          "gitlens-lite.heatmap.hotColor": {
+            "type": "string",
+            "default": "#f66a0a",
+            "markdownDescription": "近期更改的热色。",
+            "scope": "window",
+            "order": 2
+          },
+          "gitlens-lite.heatmap.coldColor": {
+            "type": "string",
+            "default": "#0a60f6",
+            "markdownDescription": "较早更改的冷色。",
+            "scope": "window",
+            "order": 3
+          },
+          "gitlens-lite.heatmap.fadeLines": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "根据年龄降低较旧代码行的透明度。",
+            "scope": "window",
+            "order": 4
+          }
+        }
+      },
+      {
+        "id": "gitlens-lite-views",
+        "title": "视图",
+        "order": 8,
+        "properties": {
+          "gitlens-lite.views.commitsLimit": {
+            "type": "number",
+            "default": 100,
+            "minimum": 10,
+            "maximum": 1000,
+            "markdownDescription": "提交视图每个仓库加载的提交数量。",
+            "scope": "window",
+            "order": 1
+          },
+          "gitlens-lite.views.fileHistoryLimit": {
+            "type": "number",
+            "default": 50,
+            "minimum": 10,
+            "maximum": 500,
+            "markdownDescription": "文件历史视图加载的提交数量。",
+            "scope": "window",
+            "order": 2
+          },
+          "gitlens-lite.views.showRemoteBranches": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "在分支视图中同时显示远程分支。",
+            "scope": "window",
+            "order": 3
+          },
+          "gitlens-lite.views.includeWorkingTree": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "在仓库视图中显示工作区更改。",
+            "scope": "window",
+            "order": 4
+          },
+          "gitlens-lite.views.branchesTree": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "分支视图使用目录树布局；关闭后使用平铺列表。",
+            "scope": "window",
+            "order": 5
+          }
+        }
+      },
+      {
+        "id": "gitlens-lite-graph",
+        "title": "提交图",
+        "order": 9,
+        "properties": {
+          "gitlens-lite.graph.limit": {
+            "type": "number",
+            "default": 500,
+            "minimum": 50,
+            "maximum": 3000,
+            "markdownDescription": "提交图最多加载的提交数量。",
+            "scope": "window",
+            "order": 1
+          },
+          "gitlens-lite.graph.showAllBranches": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "提交图显示所有分支；关闭后仅显示当前分支。",
+            "scope": "window",
+            "order": 2
+          }
+        }
+      }
+    ],
+    "colors": [
+      {
+        "id": "gitlensLite.trailingLineForegroundColor",
+        "description": "行尾追溯文本颜色。",
+        "defaults": {
+          "dark": "#99999959",
+          "light": "#99999959",
+          "highContrast": "#99999999"
+        }
+      },
+      {
+        "id": "gitlensLite.trailingLineBackgroundColor",
+        "description": "行尾追溯背景颜色。",
+        "defaults": {
+          "dark": "#00000000",
+          "light": "#00000000",
+          "highContrast": "#00000000"
+        }
+      },
+      {
+        "id": "gitlensLite.gutterForegroundColor",
+        "description": "文件追溯列文本颜色。",
+        "defaults": {
+          "dark": "#BEBEBE",
+          "light": "#747474",
+          "highContrast": "#BEBEBE"
+        }
+      },
+      {
+        "id": "gitlensLite.gutterBackgroundColor",
+        "description": "文件追溯列背景颜色。",
+        "defaults": {
+          "dark": "#FFFFFF13",
+          "light": "#0000000C",
+          "highContrast": "#FFFFFF13"
+        }
+      },
+      {
+        "id": "gitlensLite.gutterUncommittedForegroundColor",
+        "description": "未提交更改的文件追溯列文本颜色。",
+        "defaults": {
+          "dark": "#00BCF299",
+          "light": "#00BCF299",
+          "highContrast": "#00BCF2FF"
+        }
+      },
+      {
+        "id": "gitlensLite.lineHighlightBackgroundColor",
+        "description": "当前行高亮背景颜色。",
+        "defaults": {
+          "dark": "#00BCF233",
+          "light": "#00BCF233",
+          "highContrast": "#00BCF233"
+        }
+      },
+      {
+        "id": "gitlensLite.lineHighlightOverviewRulerColor",
+        "description": "当前行高亮的概览标尺颜色。",
+        "defaults": {
+          "dark": "#00BCF299",
+          "light": "#00BCF299",
+          "highContrast": "#00BCF299"
+        }
+      },
+      {
+        "id": "gitlensLite.graphLane1Color",
+        "description": "提交图第 1 条泳道颜色。",
+        "defaults": {
+          "light": "#15a0bf",
+          "dark": "#18D1D1",
+          "highContrast": "#18D1D1"
+        }
+      },
+      {
+        "id": "gitlensLite.graphLane2Color",
+        "description": "提交图第 2 条泳道颜色。",
+        "defaults": {
+          "light": "#0669f7",
+          "dark": "#45C6FE",
+          "highContrast": "#45C6FE"
+        }
+      },
+      {
+        "id": "gitlensLite.graphLane3Color",
+        "description": "提交图第 3 条泳道颜色。",
+        "defaults": {
+          "light": "#8e00c2",
+          "dark": "#98B5FE",
+          "highContrast": "#98B5FE"
+        }
+      },
+      {
+        "id": "gitlensLite.graphLane4Color",
+        "description": "提交图第 4 条泳道颜色。",
+        "defaults": {
+          "light": "#c517b6",
+          "dark": "#C9A1FE",
+          "highContrast": "#C9A1FE"
+        }
+      },
+      {
+        "id": "gitlensLite.graphLane5Color",
+        "description": "提交图第 5 条泳道颜色。",
+        "defaults": {
+          "light": "#d90171",
+          "dark": "#F58FD7",
+          "highContrast": "#F58FD7"
+        }
+      },
+      {
+        "id": "gitlensLite.graphLane6Color",
+        "description": "提交图第 6 条泳道颜色。",
+        "defaults": {
+          "light": "#cd0101",
+          "dark": "#FE949D",
+          "highContrast": "#FE949D"
+        }
+      },
+      {
+        "id": "gitlensLite.graphLane7Color",
+        "description": "提交图第 7 条泳道颜色。",
+        "defaults": {
+          "light": "#f25d2e",
+          "dark": "#FE9B5E",
+          "highContrast": "#FE9B5E"
+        }
+      },
+      {
+        "id": "gitlensLite.graphLane8Color",
+        "description": "提交图第 8 条泳道颜色。",
+        "defaults": {
+          "light": "#f2ca33",
+          "dark": "#E0B027",
+          "highContrast": "#E0B027"
+        }
+      },
+      {
+        "id": "gitlensLite.graphLane9Color",
+        "description": "提交图第 9 条泳道颜色。",
+        "defaults": {
+          "light": "#7bd938",
+          "dark": "#A6C750",
+          "highContrast": "#A6C750"
+        }
+      },
+      {
+        "id": "gitlensLite.graphLane10Color",
+        "description": "提交图第 10 条泳道颜色。",
+        "defaults": {
+          "light": "#2ece9d",
+          "dark": "#4DD494",
+          "highContrast": "#4DD494"
+        }
+      },
+      {
+        "id": "gitlensLite.graphChangesAddedColor",
+        "description": "提交图中新增行数的颜色。",
+        "defaults": {
+          "light": "#2da44e",
+          "dark": "#347d39",
+          "highContrast": "#347d39"
+        }
+      },
+      {
+        "id": "gitlensLite.graphChangesDeletedColor",
+        "description": "提交图中删除行数的颜色。",
+        "defaults": {
+          "light": "#cf222e",
+          "dark": "#c93c37",
+          "highContrast": "#c93c37"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "gitlens-lite.toggleLineBlame",
+        "title": "切换行尾追溯",
+        "category": "GitLens Lite",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "gitlens-lite.toggleFileBlame",
+        "title": "切换文件追溯",
+        "category": "GitLens Lite",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "gitlens-lite.toggleFileHeatmap",
+        "title": "切换文件热力图",
+        "category": "GitLens Lite",
+        "icon": "$(flame)"
+      },
+      {
+        "command": "gitlens-lite.toggleFileChanges",
+        "title": "切换文件更改",
+        "category": "GitLens Lite",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "gitlens-lite.clearAnnotations",
+        "title": "清除编辑器注解",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.showCommitDetails",
+        "title": "显示提交详情",
+        "category": "GitLens Lite",
+        "icon": "$(info)"
+      },
+      {
+        "command": "gitlens-lite.showQuickCommit",
+        "title": "快速显示提交",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.showFileHistory",
+        "title": "显示文件历史",
+        "category": "GitLens Lite",
+        "icon": "$(history)"
+      },
+      {
+        "command": "gitlens-lite.showLineHistory",
+        "title": "显示行历史",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.showGraph",
+        "title": "打开提交图",
+        "category": "GitLens Lite",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "gitlens-lite.refresh",
+        "title": "刷新",
+        "category": "GitLens Lite",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "gitlens-lite.copySha",
+        "title": "复制提交哈希",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.copyMessage",
+        "title": "复制提交信息",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.copyRemoteCommitUrl",
+        "title": "复制远程提交链接",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.openCommitOnRemote",
+        "title": "在浏览器中打开提交",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.openFileOnRemote",
+        "title": "在浏览器中打开文件",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.diffWithPrevious",
+        "title": "与上一版本比较",
+        "category": "GitLens Lite",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "gitlens-lite.diffWithWorking",
+        "title": "与工作区比较",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.openCommitFile",
+        "title": "打开提交中的文件",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.checkoutBranch",
+        "title": "切换到此分支",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.copyBranchName",
+        "title": "复制分支名",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.fetch",
+        "title": "获取远程更新",
+        "category": "GitLens Lite",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "gitlens-lite.gitCommandPalette",
+        "title": "Git 命令面板",
+        "category": "GitLens Lite",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "gitlens-lite.selectRepository",
+        "title": "选择仓库",
+        "category": "GitLens Lite"
+      },
+      {
+        "command": "gitlens-lite.openSettings",
+        "title": "打开设置",
+        "category": "GitLens Lite",
+        "icon": "$(gear)"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "gitlens-lite.editor",
+        "label": "GitLens Lite"
+      },
+      {
+        "id": "gitlens-lite.explorer",
+        "label": "GitLens Lite"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "gitlens-lite.refresh",
+          "when": "false"
+        },
+        {
+          "command": "gitlens-lite.openCommitFile",
+          "when": "false"
+        },
+        {
+          "command": "gitlens-lite.checkoutBranch",
+          "when": "false"
+        },
+        {
+          "command": "gitlens-lite.copyBranchName",
+          "when": "false"
+        },
+        {
+          "command": "gitlens-lite.showCommitDetails",
+          "when": "gitlens-lite:hasRepository"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "gitlens-lite.toggleLineBlame",
+          "when": "gitlens-lite:enabled && editorFocus",
+          "group": "navigation@20"
+        },
+        {
+          "command": "gitlens-lite.toggleFileBlame",
+          "when": "gitlens-lite:enabled && gitlens-lite:activeGitFile",
+          "group": "navigation@21"
+        },
+        {
+          "command": "gitlens-lite.showFileHistory",
+          "when": "gitlens-lite:activeGitFile",
+          "group": "navigation@22"
+        },
+        {
+          "command": "gitlens-lite.diffWithPrevious",
+          "when": "gitlens-lite:activeGitFile",
+          "group": "1_diff@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "gitlens-lite.editor",
+          "group": "navigation@100"
+        }
+      ],
+      "gitlens-lite.editor": [
+        {
+          "command": "gitlens-lite.toggleLineBlame",
+          "when": "gitlens-lite:enabled && gitlens-lite:activeGitFile",
+          "group": "1_annotations@1"
+        },
+        {
+          "command": "gitlens-lite.toggleFileBlame",
+          "when": "gitlens-lite:enabled && gitlens-lite:activeGitFile",
+          "group": "1_annotations@2"
+        },
+        {
+          "command": "gitlens-lite.toggleFileHeatmap",
+          "when": "gitlens-lite:enabled && gitlens-lite:activeGitFile",
+          "group": "1_annotations@3"
+        },
+        {
+          "command": "gitlens-lite.toggleFileChanges",
+          "when": "gitlens-lite:enabled && gitlens-lite:activeGitFile",
+          "group": "1_annotations@4"
+        },
+        {
+          "command": "gitlens-lite.showFileHistory",
+          "when": "gitlens-lite:activeGitFile",
+          "group": "2_history@1"
+        },
+        {
+          "command": "gitlens-lite.showLineHistory",
+          "when": "gitlens-lite:activeGitFile",
+          "group": "2_history@2"
+        },
+        {
+          "command": "gitlens-lite.showGraph",
+          "when": "gitlens-lite:hasRepository",
+          "group": "2_history@3"
+        },
+        {
+          "command": "gitlens-lite.diffWithPrevious",
+          "when": "gitlens-lite:activeGitFile",
+          "group": "3_compare@1"
+        },
+        {
+          "command": "gitlens-lite.diffWithWorking",
+          "when": "gitlens-lite:activeGitFile",
+          "group": "3_compare@2"
+        },
+        {
+          "command": "gitlens-lite.copySha",
+          "when": "gitlens-lite:activeGitFile",
+          "group": "4_remote@1"
+        },
+        {
+          "command": "gitlens-lite.openFileOnRemote",
+          "when": "gitlens-lite:activeGitFile",
+          "group": "4_remote@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "submenu": "gitlens-lite.explorer",
+          "group": "navigation@100"
+        }
+      ],
+      "gitlens-lite.explorer": [
+        {
+          "command": "gitlens-lite.showFileHistory",
+          "when": "resourceScheme == file",
+          "group": "1_history@1"
+        },
+        {
+          "command": "gitlens-lite.openFileOnRemote",
+          "when": "resourceScheme == file",
+          "group": "2_remote@1"
+        }
+      ],
+      "scm/title": [
+        {
+          "command": "gitlens-lite.showGraph",
+          "when": "gitlens-lite:hasRepository",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitlens-lite.fetch",
+          "when": "gitlens-lite:hasRepository",
+          "group": "navigation@2"
+        },
+        {
+          "command": "gitlens-lite.refresh",
+          "when": "gitlens-lite:hasRepository",
+          "group": "navigation@3"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "gitlens-lite.showGraph",
+          "when": "view == gitlens-lite.views.commits && gitlens-lite:hasRepository",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitlens-lite.refresh",
+          "when": "view == gitlens-lite.views.repositories || view == gitlens-lite.views.commits || view == gitlens-lite.views.branches || view == gitlens-lite.views.remotes || view == gitlens-lite.views.stashes || view == gitlens-lite.views.tags || view == gitlens-lite.views.contributors || view == gitlens-lite.views.fileHistory || view == gitlens-lite.views.lineHistory || view == gitlens-lite.views.graph",
+          "group": "navigation@2"
+        },
+        {
+          "command": "gitlens-lite.toggleFileBlame",
+          "when": "view == gitlens-lite.views.fileHistory && gitlens-lite:enabled",
+          "group": "1_annotations@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "gitlens-lite.showCommitDetails",
+          "when": "viewItem == gitlens-lite.commit",
+          "group": "inline@1"
+        },
+        {
+          "command": "gitlens-lite.copySha",
+          "when": "viewItem == gitlens-lite.commit",
+          "group": "1_copy@1"
+        },
+        {
+          "command": "gitlens-lite.copyMessage",
+          "when": "viewItem == gitlens-lite.commit",
+          "group": "1_copy@2"
+        },
+        {
+          "command": "gitlens-lite.copyRemoteCommitUrl",
+          "when": "viewItem == gitlens-lite.commit",
+          "group": "1_copy@3"
+        },
+        {
+          "command": "gitlens-lite.openCommitOnRemote",
+          "when": "viewItem == gitlens-lite.commit",
+          "group": "2_remote@1"
+        },
+        {
+          "command": "gitlens-lite.openCommitFile",
+          "when": "viewItem == gitlens-lite.commitFile",
+          "group": "inline@1"
+        },
+        {
+          "command": "gitlens-lite.checkoutBranch",
+          "when": "viewItem == gitlens-lite.branch && gitlens-lite:hasRepository",
+          "group": "inline@1"
+        },
+        {
+          "command": "gitlens-lite.copyBranchName",
+          "when": "viewItem == gitlens-lite.branch",
+          "group": "1_copy@1"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gitlens-lite",
+          "title": "GitLens Lite",
+          "icon": "media/activity-bar.svg"
+        }
+      ]
+    },
+    "views": {
+      "gitlens-lite": [
+        {
+          "id": "gitlens-lite.views.graph",
+          "name": "提交图",
+          "type": "webview",
+          "contextualTitle": "GitLens Lite",
+          "icon": "media/activity-bar.svg"
+        },
+        {
+          "id": "gitlens-lite.views.fileHistory",
+          "name": "文件历史",
+          "contextualTitle": "GitLens Lite",
+          "icon": "$(history)"
+        },
+        {
+          "id": "gitlens-lite.views.lineHistory",
+          "name": "行历史",
+          "contextualTitle": "GitLens Lite",
+          "icon": "$(git-commit)"
+        }
+      ],
+      "scm": [
+        {
+          "id": "gitlens-lite.views.repositories",
+          "name": "仓库",
+          "contextualTitle": "GitLens Lite",
+          "icon": "$(repo)",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "gitlens-lite.views.commits",
+          "name": "提交",
+          "contextualTitle": "GitLens Lite",
+          "icon": "$(git-commit)",
+          "visibility": "visible"
+        },
+        {
+          "id": "gitlens-lite.views.branches",
+          "name": "分支",
+          "contextualTitle": "GitLens Lite",
+          "icon": "$(git-branch)",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "gitlens-lite.views.remotes",
+          "name": "远程",
+          "contextualTitle": "GitLens Lite",
+          "icon": "$(cloud)",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "gitlens-lite.views.stashes",
+          "name": "贮藏",
+          "contextualTitle": "GitLens Lite",
+          "icon": "$(archive)",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "gitlens-lite.views.tags",
+          "name": "标签",
+          "contextualTitle": "GitLens Lite",
+          "icon": "$(tag)",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "gitlens-lite.views.contributors",
+          "name": "贡献者",
+          "contextualTitle": "GitLens Lite",
+          "icon": "$(person)",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "gitlens-lite.views.fileHistory",
+        "contents": "打开一个受 Git 跟踪的文件后，这里会显示该文件的提交历史。\n[显示文件历史](command:gitlens-lite.showFileHistory)",
+        "when": "!gitlens-lite:activeGitFile"
+      },
+      {
+        "view": "gitlens-lite.views.lineHistory",
+        "contents": "将光标移到受 Git 跟踪的文件中，这里会显示该行经历的提交。\n[显示行历史](command:gitlens-lite.showLineHistory)",
+        "when": "!gitlens-lite:activeGitFile"
+      },
+      {
+        "view": "gitlens-lite.views.repositories",
+        "contents": "当前工作区没有检测到 Git 仓库。\n[打开文件夹](command:vscode.openFolder)",
+        "when": "!gitlens-lite:hasRepository"
+      }
+    ]
+  },
+  "scripts": {
+    "check-types": "tsc -p tsconfig.json --noEmit",
+    "compile": "npm run check-types && node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "test:unit": "tsc -p tsconfig.test.json && node --test dist-test/test/unit/*.test.js",
+    "test:integration": "npm run compile && node ./test/integration/runTest.js",
+    "package": "npm run compile && vsce package --no-dependencies --allow-missing-repository --no-rewrite-relative-links"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "1.101.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

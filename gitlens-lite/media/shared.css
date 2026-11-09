@@ -1,0 +1,329 @@
+:root {
+  --gl-sans: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --gl-mono: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  --gl-border: var(--vscode-panel-border, rgba(128, 128, 128, 0.25));
+  --gl-subtle-border: color-mix(in srgb, var(--vscode-editor-foreground) 14%, transparent);
+  --gl-muted: var(--vscode-descriptionForeground, rgba(160, 160, 160, 0.9));
+  --gl-subtle-bg: color-mix(in srgb, var(--vscode-editor-foreground) 5%, transparent);
+  --gl-subtle-bg-strong: color-mix(in srgb, var(--vscode-editor-foreground) 8%, transparent);
+  --gl-link: var(--vscode-textLink-foreground, #3794ff);
+  --gl-focus: var(--vscode-focusBorder, #007fd4);
+  --gl-hover: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+  --gl-selected: var(--vscode-list-activeSelectionBackground, #04395e);
+  --gl-selected-fg: var(--vscode-list-activeSelectionForeground, #ffffff);
+  --gl-added: var(--vscode-gitDecoration-addedResourceForeground, #3fb950);
+  --gl-modified: var(--vscode-gitDecoration-modifiedResourceForeground, #d29922);
+  --gl-deleted: var(--vscode-gitDecoration-deletedResourceForeground, #f85149);
+  --gl-renamed: var(--vscode-gitDecoration-renamedResourceForeground, #58a6ff);
+  --gl-radius-xs: 3px;
+  --gl-radius-sm: 5px;
+  --gl-radius-md: 8px;
+  --gl-lane-1: var(--vscode-gitlensLite-graphLane1Color, #18d1d1);
+  --gl-lane-2: var(--vscode-gitlensLite-graphLane2Color, #45c6fe);
+  --gl-lane-3: var(--vscode-gitlensLite-graphLane3Color, #98b5fe);
+  --gl-lane-4: var(--vscode-gitlensLite-graphLane4Color, #c9a1fe);
+  --gl-lane-5: var(--vscode-gitlensLite-graphLane5Color, #f58fd7);
+  --gl-lane-6: var(--vscode-gitlensLite-graphLane6Color, #fe949d);
+  --gl-lane-7: var(--vscode-gitlensLite-graphLane7Color, #fe9b5e);
+  --gl-lane-8: var(--vscode-gitlensLite-graphLane8Color, #e0b027);
+  --gl-lane-9: var(--vscode-gitlensLite-graphLane9Color, #a6c750);
+  --gl-lane-10: var(--vscode-gitlensLite-graphLane10Color, #4dd494);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--gl-sans);
+  font-size: var(--vscode-font-size, 13px);
+  line-height: 1.5;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+}
+
+a {
+  color: var(--gl-link);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+code,
+.mono {
+  font-family: var(--gl-mono);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--vscode-editor-selectionBackground);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--vscode-scrollbarSlider-background);
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--vscode-scrollbarSlider-hoverBackground);
+}
+
+.gl-page .app-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  color: var(--gl-muted);
+}
+
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.loading::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--gl-subtle-border);
+  border-top-color: var(--gl-link);
+  border-radius: 50%;
+  animation: gl-spin 0.8s linear infinite;
+}
+
+@keyframes gl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.gl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--gl-radius-sm);
+  border: 1px solid var(--vscode-button-border, transparent);
+  background: var(--vscode-button-secondaryBackground, var(--gl-subtle-bg));
+  color: var(--vscode-button-secondaryForeground, inherit);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.gl-btn:hover {
+  background: var(--vscode-button-secondaryHoverBackground, var(--gl-subtle-bg-strong));
+}
+
+.gl-btn.primary {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  border-color: transparent;
+}
+
+.gl-btn.primary:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.gl-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.gl-btn:focus-visible,
+.gl-icon-btn:focus-visible {
+  outline: 1px solid var(--gl-focus);
+  outline-offset: 1px;
+}
+
+.gl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--gl-radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.gl-icon-btn:hover {
+  background: var(--gl-hover);
+}
+
+.gl-icon-btn svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.gl-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+
+.repo-line > svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+
+.empty-state .empty-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--gl-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.ref-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: var(--gl-radius-xs);
+  font-family: var(--gl-mono);
+  font-size: 10px;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ref-pill .ref-kind {
+  font-family: var(--gl-sans);
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.8;
+  text-transform: uppercase;
+}
+
+.ref-pill.head {
+  color: var(--gl-added);
+  background: color-mix(in srgb, var(--gl-added) 12%, transparent);
+}
+
+.ref-pill.branch {
+  color: var(--vscode-charts-blue, #58a6ff);
+  background: color-mix(in srgb, var(--vscode-charts-blue, #58a6ff) 12%, transparent);
+}
+
+.ref-pill.remote {
+  color: var(--vscode-charts-purple, #a371f7);
+  background: color-mix(in srgb, var(--vscode-charts-purple, #a371f7) 12%, transparent);
+}
+
+.ref-pill.tag {
+  color: var(--vscode-charts-yellow, #d29922);
+  background: color-mix(in srgb, var(--vscode-charts-yellow, #d29922) 12%, transparent);
+}
+
+.avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--gl-subtle-bg-strong);
+  color: var(--gl-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  min-height: 220px;
+  padding: 32px;
+  color: var(--gl-muted);
+  text-align: center;
+}
+
+.empty-state .empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--gl-subtle-bg);
+  color: var(--gl-muted);
+}
+
+.empty-state h2 {
+  margin: 0;
+  color: var(--vscode-editor-foreground);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.empty-state p {
+  margin: 0;
+  max-width: 420px;
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

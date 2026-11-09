@@ -1,0 +1,134 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vscode = require('vscode');
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function waitFor(predicate, timeoutMs, label) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const value = await predicate();
+    if (value) return value;
+    await delay(100);
+  }
+  throw new Error(`等待超时: ${label}`);
+}
+
+async function run() {
+  const extension = vscode.extensions.getExtension('local.gitlens-lite');
+  assert.ok(extension, '应能找到 GitLens Lite 扩展');
+
+  const api = await extension.activate();
+  assert.ok(api, 'activate 应返回 API');
+  assert.ok(api.version, 'API 应包含版本号');
+
+  const repositories = await api.getRepositories();
+  assert.equal(repositories.length, 1, '应发现一个 Git 仓库');
+  const root = repositories[0].root;
+  assert.equal(repositories[0].currentBranch, 'main');
+
+  const filePath = path.join(root, 'a.txt');
+  const fileUri = vscode.Uri.file(filePath);
+  const document = await vscode.workspace.openTextDocument(fileUri);
+  await vscode.window.showTextDocument(document);
+  await delay(500);
+
+  const blame = await api.getBlame(filePath);
+  assert.ok(blame, '应返回 blame 数据');
+  assert.equal(blame.lines.length, 4);
+  assert.ok(blame.lines.every(line => /^[0-9a-f]{40}$/.test(line.sha)));
+  assert.ok(blame.hunkCount >= 2);
+  assert.equal(blame.lines[1].author, 'Test User');
+
+  const graph = await api.getGraph(root);
+  assert.ok(graph.commitCount >= 4, '提交图应包含提交');
+  assert.ok(graph.laneCount >= 1, '提交图至少一条泳道');
+
+  const details = await api.getCommitDetails(root, blame.lines[0].sha);
+  assert.ok(details, '应返回提交详情');
+  assert.ok(Array.isArray(details.files));
+  assert.ok(details.files.some(file => file.path === 'a.txt'));
+
+  // 视图与 SCM 命令应正常执行
+  await vscode.commands.executeCommand('gitlens-lite.views.commits.focus');
+  await delay(300);
+  await vscode.commands.executeCommand('gitlens-lite.views.fileHistory.focus');
+  await delay(300);
+
+  // 注解开关
+  await vscode.commands.executeCommand('gitlens-lite.toggleFileBlame');
+  await vscode.commands.executeCommand('gitlens-lite.toggleFileHeatmap');
+  await vscode.commands.executeCommand('gitlens-lite.toggleFileChanges');
+  await delay(500);
+  await vscode.commands.executeCommand('gitlens-lite.toggleFileBlame');
+  await vscode.commands.executeCommand('gitlens-lite.toggleFileHeatmap');
+  await vscode.commands.executeCommand('gitlens-lite.toggleFileChanges');
+
+  // 与上一版本比较（使用虚拟文档内容提供器）
+  await vscode.commands.executeCommand('gitlens-lite.diffWithPrevious');
+  await waitFor(
+    () => vscode.window.tabGroups.all.flatMap(group => group.tabs).some(tab => tab.label.includes('a.txt')),
+    5000,
+    '打开 a.txt 差异',
+  );
+
+  // 提交详情面板
+  await vscode.commands.executeCommand('gitlens-lite.showCommitDetails', { root, sha: blame.lines[0].sha });
+  await waitFor(
+    () =>
+      vscode.window.tabGroups.all
+        .flatMap(group => group.tabs)
+        .some(tab => tab.label.includes(blame.lines[0].sha.slice(0, 7))),
+    8000,
+    '打开提交详情面板',
+  );
+
+  // 提交图面板
+  await vscode.commands.executeCommand('gitlens-lite.showGraph');
+  await waitFor(
+    () => vscode.window.tabGroups.all.flatMap(group => group.tabs).some(tab => tab.label.includes('提交图')),
+    8000,
+    '打开提交图面板',
+  );
+
+  // 状态栏与文件历史视图不应抛错
+  await vscode.commands.executeCommand('gitlens-lite.refresh');
+  await delay(500);
+
+  const status = await api.getStatus(root);
+  assert.ok(status.some(file => file.path === 'untracked.txt' && file.status === 'untracked'));
+
+  const untrackedBlame = await api.getBlame(path.join(root, 'untracked.txt'));
+  assert.equal(untrackedBlame, undefined, '未跟踪文件不应返回 blame');
+
+  assert.ok(fs.existsSync(path.join(root, '.git')), '仓库仍存在');
+
+  const visual = process.env.GITLENS_LITE_VISUAL;
+  if (visual) {
+    if (visual === 'details') {
+      await vscode.commands.executeCommand('gitlens-lite.showCommitDetails', { root, sha: blame.lines[0].sha });
+    }
+    if (visual === 'annotations') {
+      const editor = await vscode.window.showTextDocument(document);
+      const position = new vscode.Position(1, 0);
+      editor.selection = new vscode.Selection(position, position);
+      await vscode.commands.executeCommand('gitlens-lite.toggleFileBlame');
+      await vscode.commands.executeCommand('gitlens-lite.toggleFileHeatmap');
+      await delay(1200);
+    }
+    if (visual === 'changes') {
+      const editor = await vscode.window.showTextDocument(document);
+      const position = new vscode.Position(1, 0);
+      editor.selection = new vscode.Selection(position, position);
+      await vscode.commands.executeCommand('gitlens-lite.toggleFileChanges');
+      await delay(1200);
+    }
+    console.log(`VISUAL_READY:${visual}`);
+    await delay(120000);
+  }
+
+  console.log('GitLens Lite 集成测试通过');
+}
+
+module.exports = { run };

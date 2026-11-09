@@ -1,0 +1,162 @@
+# GitLens Lite
+
+> 参考 GitLens 的视觉样式与分层实现，独立完成的 VS Code Git 增强插件。
+
+GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧边栏历史 + 提交详情 + 提交图”体验：当前行行尾追溯、文件追溯列、热力图、变更高亮、状态栏、悬停、CodeLens、SCM 视图、文件/行历史，以及 GitLens 风格的提交详情面板和多泳道提交图。
+
+![提交图](docs/screenshots/commit-graph.png)
+
+## 特性
+
+### 编辑器注解
+
+- **行尾追溯**：在光标行行尾显示 `作者, 时间 • 提交信息`，支持未提交行提示、字号/样式与格式模板。
+- **文件追溯列**：在代码左侧渲染作者与时间列，按提交分段压缩，未提交行使用独立颜色。
+- **文件热力图**：按行年龄在热色与冷色之间插值（默认 20 档），带行背景、左侧色条、概览标尺与可选文字淡出。
+- **变更高亮**：相对 `HEAD` 高亮新增行（绿）与修改行（蓝），并在删除位置显示 `−N 行已删除`。
+- **状态栏与悬停**：状态栏显示当前行提交；悬停代码行显示作者、时间、哈希、提交信息、变更统计和可点击命令。
+- **CodeLens**：文件顶部显示最近修改与作者/提交数量。
+
+### 视图
+
+- SCM 侧边栏：**仓库、提交、分支、远程、贮藏、标签、贡献者**。
+- 独立活动栏：**提交图、文件历史、行历史**。
+- 文件历史跟随当前编辑器；行历史跟随光标所在行。
+- 支持多仓库工作区，自动发现工作区仓库并监听 `.git` 变化刷新。
+
+### Webview
+
+- **提交详情**：提交信息、引用标签、作者卡片、统计、文件列表、父提交、复制/比较/远程打开等操作。
+- **提交图**：SVG 多泳道渲染、分支/远程/标签/HEAD 标签、搜索过滤、作者头像、相对时间、哈希复制、仓库切换，可停靠侧边栏或打开到编辑器。
+
+![注解效果](docs/screenshots/annotations.png)
+
+![提交详情](docs/screenshots/commit-details.png)
+
+## 快速开始
+
+```bash
+cd gitlens-lite
+npm install
+npm run compile
+```
+
+开发调试（任选其一）：
+
+1. 用 VS Code 打开本目录，按 `F5` 启动 Extension Development Host（已提供 `.vscode/launch.json`）。
+2. 命令行启动：
+
+```bash
+"/Applications/Visual Studio Code.app/Contents/MacOS/Code" \
+  --extensionDevelopmentPath="$PWD" \
+  --new-window /path/to/a/git/repo
+```
+
+打包与安装：
+
+```bash
+npm run package
+code --install-extension gitlens-lite-1.0.0.vsix
+```
+
+安装后重新加载窗口，打开任意 Git 仓库中的文件即可看到行尾追溯；活动栏会出现 **GitLens Lite** 图标。
+
+## 常用命令
+
+所有命令都在命令面板的 **GitLens Lite** 分类下。
+
+| 命令 | 说明 |
+| --- | --- |
+| `切换行尾追溯` | 开关当前行行尾注解 |
+| `切换文件追溯` | 开关当前编辑器左侧追溯列 |
+| `切换文件热力图` | 开关按行年龄着色的热力图 |
+| `切换文件更改` | 开关相对 HEAD 的变更高亮 |
+| `显示提交详情` | 打开提交详情面板 |
+| `快速显示提交` | 快速选择当前分支的最近提交 |
+| `显示文件历史` | 快速选择当前文件的提交历史 |
+| `显示行历史` | 快速选择当前行的提交历史 |
+| `打开提交图` | 在编辑器中打开提交图 |
+| `与上一版本比较` | 当前文件工作区 vs 上一版本；提交节点 vs 父提交 |
+| `与工作区比较` | 工作区文件 vs HEAD |
+| `在浏览器中打开提交` / `打开文件` | 根据远程地址生成 GitHub/GitLab/Bitbucket/Azure DevOps 链接 |
+| `复制提交哈希` / `复制提交信息` | 复制当前行、提交节点或提交详情中的提交信息 |
+| `切换到此分支` | 确认后执行 `git checkout` |
+| `获取远程更新` | 执行 `git fetch --all --prune` |
+| `Git 命令面板` | 常用 Git 操作的快捷入口（在终端执行） |
+| `选择仓库` | 切换提交图展示的仓库 |
+| `刷新` | 清空缓存并刷新所有视图/面板 |
+
+## 配置
+
+| 配置 | 默认值 | 说明 |
+| --- | --- | --- |
+| `gitlens-lite.enabled` | `true` | 总开关（关闭后视图仍可用） |
+| `gitlens-lite.currentLine.enabled` | `true` | 行尾追溯 |
+| `gitlens-lite.currentLine.format` | `${author}, ${ago} • ${message}` | 行尾格式，支持 `${author}` `${ago}` `${date}` `${message}` `${sha}` `${shortSha}` 等 |
+| `gitlens-lite.currentLine.uncommittedChangesFormat` | `未提交的更改` | 未提交行文本 |
+| `gitlens-lite.statusBar.enabled` | `true` | 状态栏追溯 |
+| `gitlens-lite.hovers.enabled` | `true` | 悬停提交详情 |
+| `gitlens-lite.codeLens.enabled` | `true` | 文件顶部 CodeLens |
+| `gitlens-lite.fileBlame.format` | `${author}, ${ago}` | 文件追溯列格式 |
+| `gitlens-lite.fileBlame.compact` | `true` | 压缩相邻同提交文本 |
+| `gitlens-lite.fileBlame.width` | `22` | 追溯列宽度（ch） |
+| `gitlens-lite.heatmap.ageThreshold` | `90` | 冷色年龄阈值（天） |
+| `gitlens-lite.heatmap.hotColor` / `coldColor` | `#f66a0a` / `#0a60f6` | 热/冷色 |
+| `gitlens-lite.heatmap.fadeLines` | `true` | 较旧行文字淡出 |
+| `gitlens-lite.views.commitsLimit` | `100` | 提交视图加载数量 |
+| `gitlens-lite.views.showRemoteBranches` | `false` | 分支视图显示远程分支 |
+| `gitlens-lite.graph.limit` | `500` | 提交图上限 |
+| `gitlens-lite.graph.showAllBranches` | `true` | 提交图显示所有分支 |
+
+颜色主题项 `gitlensLite.*`（行尾、追溯列、热力图高亮、提交图泳道等）可在 `settings.json` 的 `workbench.colorCustomizations` 中覆盖。
+
+## 架构
+
+```text
+VS Code API
+  ├─ commands/         命令注册与参数归一化
+  ├─ annotations/      行尾/追溯列/热力图/变更装饰
+  ├─ features/         状态栏、悬停、CodeLens、Markdown 构建
+  ├─ views/            SCM/TreeDataProvider 与文件/行历史
+  ├─ webviews/         提交详情、提交图、消息协议
+  ├─ services/         Git CLI、仓库发现、缓存、虚拟文档、头像
+  └─ git/              模型、porcelain 解析、格式化、远程链接、图布局
+```
+
+- Git 数据全部通过 `child_process.execFile('git', args)` 调用，参数数组化，不使用 shell 拼接。
+- 解析器保持纯函数，配套 22 项单元测试。
+- 视图/注解/Webview 共享 `GitService` 的仓库级 Promise 缓存，并用 `.git` 文件监听 + 400ms 防抖刷新。
+- Webview 使用原生 HTML/CSS/JS + SVG，不引入前端框架；CSP 仅允许扩展资源与 https 图片。
+
+更多内容见 [调研报告](docs/RESEARCH.md)、[设计文档](docs/DESIGN.md)、[验证记录](docs/VERIFICATION.md)。
+
+## 验证
+
+```bash
+npm run compile        # 类型检查 + esbuild 构建
+npm run test:unit      # 22 项解析/格式化/图布局测试
+npm run test:integration  # 真实 VS Code 扩展宿主集成测试
+```
+
+集成测试会在临时 Git 仓库中验证激活、仓库发现、blame、提交详情、提交图、视图聚焦、注解开关、diff 与面板打开。可视化截图来自同一套真实扩展宿主环境。
+
+## 已知限制
+
+- 专注社区版常用能力；不含 GitLens Pro 的 Launchpad、Worktrees、云补丁、AI 功能、Pull Request 集成。
+- 提交图为 SVG 全量渲染并限制 `graph.limit`，未实现虚拟滚动与复杂泳道压缩。
+- 不解析 `git log -L` 的完整补丁内容，行历史仅取涉及的提交。
+- 标签/分支/远程的写操作只提供切换分支、fetch 与终端命令面板；未实现推送/合并/变基的可视化工作流。
+- 远程链接支持 GitHub、GitLab、Bitbucket、Azure DevOps 及常见通用 forge；未知域名回退为 `/commit/`、`/blob/` 路径。
+
+## 参考
+
+- [GitLens 功能文档](https://help.gitkraken.com/gitlens/gitlens-features/)（访问于 2026-11-09）
+- [vscode-gitlens 架构文档](https://github.com/gitkraken/vscode-gitlens/blob/main/docs/architecture.md)（访问于 2026-11-09）
+- [vscode-gitlens package.json](https://raw.githubusercontent.com/gitkraken/vscode-gitlens/main/package.json)（访问于 2026-11-09）
+- [GitLens 注解实现源码](https://raw.githubusercontent.com/gitkraken/vscode-gitlens/main/src/annotations/annotations.ts)（访问于 2026-11-09）
+
+本项目为学习与工程实践目的的独立实现，不包含 GitLens 的源代码。GitLens 是 GitKraken 的商标。
+
+## License
+
+MIT

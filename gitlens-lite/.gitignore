@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-test/
+out/
+.vscode-test/
+.tmp-*
+docs/research/
+*.log
+.DS_Store

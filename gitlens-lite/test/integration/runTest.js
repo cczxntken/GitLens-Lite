@@ -1,0 +1,74 @@
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { runTests } = require('@vscode/test-electron');
+
+// 测试启动的是完整 VS Code，而不是 Electron 的 Node 模式
+delete process.env.ELECTRON_RUN_AS_NODE;
+
+const projectRoot = path.resolve(__dirname, '../..');
+const workspacePath = path.join(projectRoot, '.tmp-workspace');
+const vscodeExecutablePath = process.env.VSCODE_EXECUTABLE || '/Applications/Visual Studio Code.app/Contents/MacOS/Code';
+
+function git(args, cwd) {
+  execFileSync('git', args, { cwd, stdio: 'ignore', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+}
+
+function prepareWorkspace() {
+  fs.rmSync(workspacePath, { recursive: true, force: true });
+  fs.mkdirSync(workspacePath, { recursive: true });
+
+  git(['init', '-q', '-b', 'main'], workspacePath);
+  git(['config', 'user.name', 'Test User'], workspacePath);
+  git(['config', 'user.email', 'test@example.com'], workspacePath);
+
+  fs.writeFileSync(path.join(workspacePath, 'a.txt'), 'line 1\nline 2\nline 3\n');
+  fs.writeFileSync(path.join(workspacePath, 'b.txt'), 'alpha\nbeta\n');
+  git(['add', '.'], workspacePath);
+  git(['commit', '-q', '-m', 'first commit'], workspacePath);
+
+  fs.writeFileSync(path.join(workspacePath, 'a.txt'), 'line 1\nline 2 changed\nline 3\nline 4\n');
+  git(['add', '.'], workspacePath);
+  git(['commit', '-q', '-m', 'second commit'], workspacePath);
+  git(['tag', '-a', 'v1.0', '-m', 'version 1'], workspacePath);
+
+  git(['checkout', '-q', '-b', 'feature'], workspacePath);
+  fs.writeFileSync(path.join(workspacePath, 'feature.txt'), 'feature only\n');
+  git(['add', '.'], workspacePath);
+  git(['commit', '-q', '-m', 'feature commit'], workspacePath);
+
+  git(['checkout', '-q', 'main'], workspacePath);
+  fs.appendFileSync(path.join(workspacePath, 'b.txt'), 'main change\n');
+  git(['commit', '-q', '-am', 'main commit'], workspacePath);
+  git(['merge', '-q', '--no-ff', 'feature', '-m', 'merge feature'], workspacePath);
+
+  fs.writeFileSync(path.join(workspacePath, 'untracked.txt'), 'untracked\n');
+}
+
+async function main() {
+  prepareWorkspace();
+
+  const launchArgs = [
+    workspacePath,
+    '--disable-extensions',
+    '--disable-workspace-trust',
+    '--skip-welcome',
+    '--skip-release-notes',
+    '--disable-gpu',
+  ];
+  if (process.env.GITLENS_LITE_VISUAL) {
+    launchArgs.push('--remote-debugging-port=9333', '--window-size=1440,900');
+  }
+
+  await runTests({
+    vscodeExecutablePath,
+    extensionDevelopmentPath: projectRoot,
+    extensionTestsPath: path.join(__dirname, 'suite.js'),
+    launchArgs,
+  });
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exit(1);
+});

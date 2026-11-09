@@ -1,0 +1,425 @@
+.graph-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 0;
+}
+
+.graph-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--gl-border);
+}
+
+.graph-head .title-block {
+  min-width: 0;
+  flex: 1;
+}
+
+.graph-head h1 {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.graph-head .repo-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  color: var(--gl-muted);
+  font-size: 11px;
+  min-width: 0;
+}
+
+.graph-head .repo-line .branch {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--gl-mono);
+}
+
+.graph-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.graph-controls select {
+  height: 26px;
+  max-width: 190px;
+  padding: 0 22px 0 8px;
+  border: 1px solid var(--vscode-dropdown-border, var(--gl-subtle-border));
+  border-radius: var(--gl-radius-sm);
+  background: var(--vscode-dropdown-background, var(--vscode-editor-background));
+  color: var(--vscode-dropdown-foreground, inherit);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.graph-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--gl-subtle-border);
+  background: var(--gl-subtle-bg);
+}
+
+.search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-wrap svg {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  transform: translateY(-50%);
+  color: var(--gl-muted);
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  height: 26px;
+  padding: 0 28px 0 27px;
+  border: 1px solid var(--vscode-input-border, var(--gl-subtle-border));
+  border-radius: var(--gl-radius-sm);
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.search-input::placeholder {
+  color: var(--vscode-input-placeholderForeground, var(--gl-muted));
+}
+
+.search-input:focus {
+  outline: 1px solid var(--gl-focus);
+  outline-offset: -1px;
+}
+
+.search-clear {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: none;
+}
+
+.search-wrap.has-value .search-clear {
+  display: inline-flex;
+}
+
+.graph-meta {
+  color: var(--gl-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.graph-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+
+.rows {
+  position: relative;
+  min-width: max-content;
+}
+
+.graph-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.graph-table-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding-left: var(--graph-width);
+  border-bottom: 1px solid var(--gl-subtle-border);
+  background: var(--vscode-editor-background);
+  color: var(--gl-muted);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  min-width: max-content;
+}
+
+.graph-row {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding-left: var(--graph-width);
+  border-bottom: 1px solid color-mix(in srgb, var(--vscode-editor-foreground) 5%, transparent);
+  cursor: pointer;
+  min-width: 100%;
+  position: relative;
+  outline: none;
+}
+
+.graph-row:hover {
+  background: var(--gl-hover);
+}
+
+.graph-row:focus-visible {
+  outline: 1px solid var(--gl-focus);
+  outline-offset: -1px;
+}
+
+.graph-row.selected {
+  background: var(--gl-selected);
+  color: var(--gl-selected-fg);
+}
+
+.graph-row.dimmed {
+  opacity: 0.32;
+}
+
+.graph-row.search-match .message-col mark {
+  background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33));
+  color: inherit;
+  border-radius: 2px;
+}
+
+.graph-row mark {
+  background: transparent;
+  color: inherit;
+}
+
+.refs-col {
+  flex: 0 0 auto;
+  width: 214px;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  overflow: hidden;
+  padding-right: 8px;
+}
+
+.refs-col .ref-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.refs-col .ref-pill .ref-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.refs-more {
+  color: var(--gl-muted);
+  font-size: 10px;
+  font-family: var(--gl-mono);
+}
+
+.message-col {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  padding-right: 12px;
+}
+
+.message-col .subject {
+  font-weight: 400;
+}
+
+.graph-row.is-head .message-col .subject {
+  font-weight: 600;
+}
+
+.author-col {
+  flex: 0 0 132px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--gl-muted);
+  font-size: 11px;
+}
+
+.graph-row.selected .author-col,
+.graph-row.selected .time-col,
+.graph-row.selected .sha-col {
+  color: inherit;
+}
+
+.author-col .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.author-col .avatar {
+  width: 18px;
+  height: 18px;
+  font-size: 8px;
+}
+
+.time-col {
+  flex: 0 0 82px;
+  color: var(--gl-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sha-col {
+  flex: 0 0 64px;
+  color: var(--gl-muted);
+  font-family: var(--gl-mono);
+  font-size: 10.5px;
+  text-align: right;
+  padding-right: 6px;
+}
+
+.row-copy {
+  flex: 0 0 24px;
+  width: 22px;
+  height: 22px;
+  opacity: 0;
+}
+
+.graph-row:hover .row-copy,
+.graph-row:focus-within .row-copy,
+.graph-row.selected .row-copy {
+  opacity: 1;
+}
+
+.graph-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--gl-border);
+  color: var(--gl-muted);
+  font-size: 10.5px;
+  background: var(--vscode-editor-background);
+}
+
+.graph-footer .footer-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.graph-footer .brand {
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gl-muted);
+}
+
+.sidebar-note {
+  display: none;
+}
+
+body[data-placement="view"] .graph-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px 10px 6px;
+}
+
+body[data-placement="view"] .graph-head .eyebrow,
+body[data-placement="view"] .repo-line,
+body[data-placement="view"] .graph-footer {
+  display: none;
+}
+
+body[data-placement="view"] .graph-head h1 {
+  margin: 0;
+  font-size: 13px;
+}
+
+body[data-placement="view"] .graph-controls {
+  justify-content: flex-start;
+}
+
+body[data-placement="view"] .refs-col {
+  width: 118px;
+}
+
+body[data-placement="view"] .graph-scroll {
+  overflow-x: hidden;
+}
+
+body[data-placement="view"] .author-col,
+body[data-placement="view"] .sha-col {
+  display: none;
+}
+
+body[data-placement="view"] .time-col {
+  flex-basis: 62px;
+}
+
+body[data-placement="view"] .graph-meta {
+  display: none;
+}
+
+body[data-placement="view"] .graph-toolbar {
+  padding: 6px 10px;
+}
+
+@media (max-width: 760px) {
+  .author-col,
+  .sha-col {
+    display: none;
+  }
+
+  .refs-col {
+    width: 160px;
+  }
+
+  .graph-head {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .graph-controls {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 520px) {
+  .time-col {
+    display: none;
+  }
+
+  .refs-col {
+    width: 112px;
+  }
+
+  .graph-footer .brand {
+    display: none;
+  }
+}
+
+.graph-empty .empty-state {
+  height: 100%;
+}

@@ -1,0 +1,125 @@
+# 验证记录
+
+- 验证时间：2026-11-09
+- 环境：macOS、Visual Studio Code 1.144.0、Node 25.2.1、Git 2.52.0
+- 扩展宿主：`/Applications/Visual Studio Code.app/Contents/MacOS/Code`
+
+## 1. 构建
+
+```text
+$ npm run compile
+> npm run check-types && node esbuild.mjs
+> tsc -p tsconfig.json --noEmit
+  dist/extension.js      158.2kb
+  dist/extension.js.map  292.3kb
+ Done in ~10ms
+```
+
+- `tsc` 严格模式零 error；无未处理警告。
+- esbuild 输出 CommonJS bundle，`vscode` 作为 external。
+
+## 2. 单元测试
+
+```text
+$ npm run test:unit
+tests 22
+pass 22
+fail 0
+```
+
+覆盖：
+
+- 提交日志字段/记录分隔、引用分类（HEAD/分支/远程/tag）、远程 HEAD 符号引用；
+- 分支 ahead/behind、当前分支、远程分支过滤；
+- porcelain status（暂存/工作区/未跟踪/重命名/冲突）；
+- blame 逐行解析、boundary、未提交零 SHA、hunk 聚合；
+- diff hunk（新增/修改/删除）、numstat 重命名、name-status 合并；
+- raw commit 头/消息体；
+- remotes/tags/stashes/contributors；
+- 模板占位符、截断、中文/英文相对时间、首字母；
+- 远程 URL → GitHub/GitLab/Bitbucket 链接；
+- 图布局：线性、合并、两个独立分支、共同祖先汇合。
+
+## 3. 扩展宿主集成测试
+
+```text
+$ npm run test:integration
+...
+GitLens Lite 集成测试通过
+Exit code: 0
+```
+
+`test/integration/runTest.js` 会创建临时仓库 `.tmp-workspace`：
+
+- `main` 分支：first commit、second commit、tag `v1.0`；
+- `feature` 分支：feature commit；
+- `main` 上 main commit + merge feature；
+- 未跟踪文件 `untracked.txt`。
+
+测试步骤与实际结果：
+
+| 步骤 | 结果 |
+| --- | --- |
+| 查找并激活 `local.gitlens-lite` | 通过，返回 API 与版本 |
+| `api.getRepositories()` | 发现 1 个仓库，当前分支 `main` |
+| 打开 `a.txt` | 成功 |
+| `api.getBlame(a.txt)` | 4 行，作者 `Test User`，≥2 个 hunk |
+| `api.getGraph(root)` | ≥4 个提交，≥1 条泳道 |
+| `api.getCommitDetails(root, sha)` | 含 `a.txt` 文件 |
+| 聚焦 `commits` / `fileHistory` 视图 | 命令执行无异常 |
+| 切换文件追溯/热力图/更改（开/关） | 命令执行无异常 |
+| `diffWithPrevious` | 通过 `gitlens-lite:` 虚拟文档打开 `a.txt` diff 标签页 |
+| `showCommitDetails` | 打开标题为 `shortSha · subject` 的面板 |
+| `showGraph` | 打开标题为 `提交图 · repo` 的面板 |
+| `api.getStatus(root)` | 含 `untracked.txt`（untracked） |
+| 未跟踪文件 blame | 返回 `undefined` |
+
+测试启动注意：本机环境带有 `ELECTRON_RUN_AS_NODE=1`，会导致 VS Code 以 Node 模式启动并把工作区当作脚本执行；测试脚本启动前显式删除该环境变量。VS Code 可执行文件路径可通过 `VSCODE_EXECUTABLE` 覆盖。
+
+## 4. 可视化验证
+
+使用 `GITLENS_LITE_VISUAL=graph|details|annotations|changes` 启动集成测试，保留真实扩展宿主窗口；通过 `--remote-debugging-port=9333` 与 CDP 截取主窗口。
+
+截图文件：
+
+- `docs/screenshots/commit-graph.png`：提交图面板，5 个提交、2 条泳道、HEAD/主分支/feature/tag 引用、Gravatar 头像、搜索与仓库切换。
+- `docs/screenshots/annotations.png`：文件追溯列 + 热力图 + 当前行行尾追溯 + 行高亮 + CodeLens + 状态栏 + 文件/行历史视图。
+- `docs/screenshots/commit-details.png`：提交详情面板，作者卡片、哈希复制、统计、文件列表、父提交/提交者信息。
+
+观察结果：
+
+- 行尾追溯紧跟代码，颜色/间距与 GitLens 规范一致；未提交文案与配置已接入。
+- 追溯列在代码左侧形成独立列，代码整体右移，符合 GitLens 的 `before` 伪 gutter 行为。
+- 热力图按年龄着色，带左侧色条、概览标尺与文字淡出。
+- 状态栏项、CodeLens、文件历史/行历史均正确出现。
+- 提交图泳道、引用 pill、作者头像、相对时间与哈希列渲染正常。
+- 提交详情面板无溢出，文件行可点击打开 diff（由命令实现）。
+
+## 5. 验证中发现并修复的问题
+
+| 问题 | 现象 | 修复 |
+| --- | --- | --- |
+| 颜色 ID 含 `-` | 扩展加载告警：`'configuration.colors.id' must only contain letters, digits and dots` | 全部贡献颜色改为 `gitlensLite.*`，同步 `ThemeColor` 与 CSS 变量 |
+| Webview 内联 SVG 未限制尺寸 | 头部/空状态图标按默认 300×150 渲染，撑开布局 | 为 `.gl-btn svg`、`.repo-line > svg`、`.empty-icon svg` 等添加固定尺寸 |
+| 集成测试仓库合并冲突 | 两个分支同时修改 `b.txt` 导致 `git merge` 失败 | feature 分支改用独立文件 `feature.txt` |
+| Electron Node 模式 | `spawn ... ENOENT` / 工作区被当作模块执行 | 启动前删除 `ELECTRON_RUN_AS_NODE`，并使用 `Contents/MacOS/Code` |
+| 测试临时目录被打包 | VSIX 包含 `.tmp-workspace` | 清理临时目录并在 `.vscodeignore` 增加 `**/*.map` 等规则 |
+
+## 6. 打包
+
+```text
+$ npm run package
+DONE Packaged: /Users/yangzhanying/Documents/gitlens-lite/gitlens-lite-1.0.0.vsix
+```
+
+- 打包结果：19 个文件，约 690 KB。
+- 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
+- 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
+- VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。
+
+## 7. 未覆盖/已知风险
+
+- 未在 Windows/Linux 或远程 SSH 场景实机验证；路径处理使用 `path` 模块与 POSIX 相对路径转换，逻辑上兼容。
+- 未对 10 万行级文件做性能基准；追溯列与热力图采用可视区域切片，提交图上限 500/3000。
+- 未测试真实 GitHub/GitLab 私有仓库的浏览器跳转（只做 URL 生成，不做网络请求）。
+- 未测试多根工作区与 worktree 的交互式操作；仓库发现与 common dir 监听已按 worktree 结构实现。
