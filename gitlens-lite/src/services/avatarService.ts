@@ -70,7 +70,7 @@ function downloadAvatar(url: string, redirects = 0): Promise<Buffer> {
       url,
       {
         headers: {
-          'User-Agent': 'gitlens-lite/1.1.1',
+          'User-Agent': 'gitlens-lite/1.1.2',
           Accept: 'image/png,image/jpeg,image/*;q=0.8',
         },
       },

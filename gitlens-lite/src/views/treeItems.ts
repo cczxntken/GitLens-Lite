@@ -1,6 +1,5 @@
 import {
   MarkdownString,
-  ThemeColor,
   ThemeIcon,
   TreeItem,
   TreeItemCollapsibleState,
@@ -74,22 +73,6 @@ export function commitItem(repository: GitRepository, commit: GitCommit, avatar?
 export async function commitItems(repository: GitRepository, commits: readonly GitCommit[]): Promise<GitViewNode[]> {
   const avatars = await AvatarService.resolveAvatars(commits);
   return commits.map(commit => commitItem(repository, commit, avatars.get(avatarKey(commit))));
-}
-
-function statusIcon(status: GitCommitFile['status']): ThemeIcon {
-  switch (status) {
-    case 'added':
-      return new ThemeIcon('diff-added', new ThemeColor('gitDecoration.addedResourceForeground'));
-    case 'deleted':
-      return new ThemeIcon('diff-removed', new ThemeColor('gitDecoration.deletedResourceForeground'));
-    case 'renamed':
-    case 'copied':
-      return new ThemeIcon('diff-renamed', new ThemeColor('gitDecoration.renamedResourceForeground'));
-    case 'modified':
-      return new ThemeIcon('diff-modified', new ThemeColor('gitDecoration.modifiedResourceForeground'));
-    default:
-      return new ThemeIcon('file');
-  }
 }
 
 export function commitFileItem(repository: GitRepository, sha: string, file: GitCommitFile): GitViewNode {
@@ -242,18 +225,29 @@ const statusLabels: Record<GitStatusFile['status'], string> = {
 };
 
 export function statusFileItem(repository: GitRepository, file: GitStatusFile): GitViewNode {
-  const item = new TreeItem(file.path, TreeItemCollapsibleState.None);
+  const isDirectory = file.path.endsWith('/');
+  const cleanPath = isDirectory ? file.path.replace(/\/+$/, '') : file.path;
+  const slash = cleanPath.lastIndexOf('/');
+  const base = `${slash === -1 ? cleanPath : cleanPath.slice(slash + 1)}${isDirectory ? '/' : ''}`;
+  const directory = slash === -1 ? '' : cleanPath.slice(0, slash + 1);
+  const status = statusLabels[file.status] ?? '已更改';
+  const flags = [file.staged ? '已暂存' : '', file.workingTree ? '工作区有更改' : ''].filter(Boolean).join(' · ');
+
+  const item = new TreeItem(base, TreeItemCollapsibleState.None);
   item.id = `${repository.root}:status:${file.path}`;
-  item.description = statusLabels[file.status];
-  item.tooltip = `${file.path}\n${statusLabels[file.status]}${file.staged ? '\n已暂存' : ''}${file.workingTree ? '\n工作区有更改' : ''}`;
-  item.iconPath = statusIcon(file.status);
-  item.resourceUri = Uri.file(`${repository.root}/${file.path}`);
+  // 文件状态由 Git 文件装饰（M/U 等）显示在右侧；目录没有装饰，补充状态文本。
+  item.description = isDirectory ? (directory ? `${directory}  ${status}` : status) : directory;
+  item.tooltip = `${status}${isDirectory ? '（目录）' : ''}\n${file.path}${file.oldPath ? `\n重命名自: ${file.oldPath}` : ''}${flags ? `\n${flags}` : ''}`;
+  // 与提交文件列表一致：仅设置 resourceUri，使用文件类型/文件夹图标。
+  item.resourceUri = Uri.joinPath(Uri.file(repository.root), ...cleanPath.split('/').filter(Boolean));
   item.contextValue = ViewItemContext.statusFile;
-  item.command = {
-    command: Commands.diffWithWorking,
-    title: '与工作区比较',
-    arguments: [{ root: repository.root, path: file.path }],
-  };
+  if (!isDirectory) {
+    item.command = {
+      command: Commands.diffWithWorking,
+      title: '与工作区比较',
+      arguments: [{ root: repository.root, path: file.path }],
+    };
+  }
   return createNode(item, 'statusFile', undefined, { root: repository.root, path: file.path });
 }
 

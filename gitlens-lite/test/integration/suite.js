@@ -112,6 +112,14 @@ async function run() {
       await vscode.commands.executeCommand('gitlens-lite.toggleFileChanges');
       await delay(1200);
     }
+    if (visual === 'worktree') {
+      fs.appendFileSync(filePath, 'worktree change\n');
+      fs.mkdirSync(path.join(root, 'FantasyIce/Bundles'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'FantasyIce/Bundles/Editor.txt'), 'untracked dir file\n');
+      await api.refresh();
+      await vscode.commands.executeCommand('gitlens-lite.views.repositories.focus');
+      await delay(1500);
+    }
     if (visual === 'files') {
       await vscode.window.showTextDocument(document);
       await vscode.commands.executeCommand('gitlens-lite.views.fileHistory.focus');
