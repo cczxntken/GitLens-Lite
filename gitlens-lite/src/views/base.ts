@@ -14,7 +14,8 @@ export type NodeKind =
   | 'stashFile'
   | 'contributor'
   | 'statusFile'
-  | 'message';
+  | 'message'
+  | 'more';
 
 export type GitViewNode = TreeItem & {
   kind: NodeKind;

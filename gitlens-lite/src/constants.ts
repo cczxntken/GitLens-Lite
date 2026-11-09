@@ -25,6 +25,8 @@ export const Commands = {
   fetch: 'gitlens-lite.fetch',
   gitCommandPalette: 'gitlens-lite.gitCommandPalette',
   openSettings: 'gitlens-lite.openSettings',
+  loadMoreFileHistory: 'gitlens-lite.loadMoreFileHistory',
+  loadMoreLineHistory: 'gitlens-lite.loadMoreLineHistory',
 } as const;
 
 export type CommandId = (typeof Commands)[keyof typeof Commands];
@@ -77,13 +79,13 @@ export const ConfigKeys = {
   heatmapColdColor: 'heatmap.coldColor',
   heatmapFadeLines: 'heatmap.fadeLines',
   viewsCommitsLimit: 'views.commitsLimit',
-  viewsFileHistoryLimit: 'views.fileHistoryLimit',
   viewsShowRemoteBranches: 'views.showRemoteBranches',
   viewsIncludeWorkingTree: 'views.includeWorkingTree',
   viewsBranchesTree: 'views.branchesTree',
 } as const;
 
 export const ConfigSection = 'gitlens-lite';
+export const HistoryPageSize = 10;
 
 export const GitScheme = 'gitlens-lite';
 
@@ -101,4 +103,5 @@ export const ViewItemContext = {
   folder: 'gitlens-lite.folder',
   statusFile: 'gitlens-lite.statusFile',
   message: 'gitlens-lite.message',
+  more: 'gitlens-lite.more',
 } as const;

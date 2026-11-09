@@ -51,6 +51,9 @@ async function run() {
   await delay(300);
   await vscode.commands.executeCommand('gitlens-lite.views.fileHistory.focus');
   await delay(300);
+  await vscode.commands.executeCommand('gitlens-lite.loadMoreFileHistory');
+  await vscode.commands.executeCommand('gitlens-lite.loadMoreLineHistory');
+  await delay(200);
 
   // 注解开关
   await vscode.commands.executeCommand('gitlens-lite.toggleFileBlame');
@@ -110,6 +113,13 @@ async function run() {
       const position = new vscode.Position(1, 0);
       editor.selection = new vscode.Selection(position, position);
       await vscode.commands.executeCommand('gitlens-lite.toggleFileChanges');
+      await delay(1200);
+    }
+    if (visual === 'more') {
+      const manyUri = vscode.Uri.file(path.join(root, 'many.txt'));
+      const manyDocument = await vscode.workspace.openTextDocument(manyUri);
+      await vscode.window.showTextDocument(manyDocument);
+      await vscode.commands.executeCommand('gitlens-lite.views.fileHistory.focus');
       await delay(1200);
     }
     if (visual === 'worktree') {

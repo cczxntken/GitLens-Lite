@@ -44,6 +44,15 @@ function prepareWorkspace() {
   git(['commit', '-q', '-am', 'main commit'], workspacePath);
   git(['merge', '-q', '--no-ff', 'feature', '-m', 'merge feature'], workspacePath);
 
+  fs.writeFileSync(path.join(workspacePath, 'many.txt'), 'version 0\n');
+  git(['add', 'many.txt'], workspacePath);
+  git(['commit', '-q', '-m', 'many commit 0'], workspacePath);
+  for (let index = 1; index <= 25; index += 1) {
+    fs.writeFileSync(path.join(workspacePath, 'many.txt'), `version ${index}\n`);
+    git(['add', 'many.txt'], workspacePath);
+    git(['commit', '-q', '-m', `many commit ${index}`], workspacePath);
+  }
+
   fs.writeFileSync(path.join(workspacePath, 'untracked.txt'), 'untracked\n');
 }
 

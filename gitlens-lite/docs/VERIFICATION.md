@@ -87,6 +87,7 @@ Exit code: 0
 - `docs/screenshots/file-history-files.png`：文件历史提交展开后的文件列表，显示 C# 文件类型图标、文件名、相对路径与 +/− 统计。
 - `docs/screenshots/history-pinned.png`：打开提交文件 diff 后，左侧文件历史与行历史仍保持原文件。
 - `docs/screenshots/worktree-files.png`：仓库视图的工作区更改文件行，文件名在前、路径在后，M/U 由 Git 装饰显示。
+- `docs/screenshots/history-more.png`：文件/行历史首次加载 10 条及底部“加载更多”节点。
 - `docs/screenshots/commit-details.png`：提交详情面板，作者卡片、哈希复制、统计、文件列表、父提交/提交者信息。
 
 观察结果：
@@ -120,10 +121,10 @@ Exit code: 0
 
 ```text
 $ npm run package
-DONE Packaged: /Users/yangzhanying/Documents/gitlens-lite/gitlens-lite-1.1.2.vsix
+DONE Packaged: /Users/yangzhanying/Documents/gitlens-lite/gitlens-lite-1.2.0.vsix
 ```
 
-- 打包结果：19 个文件，约 640 KB（版本 1.1.2）。
+- 打包结果：20 个文件，约 740 KB（版本 1.2.0）。
 - 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。

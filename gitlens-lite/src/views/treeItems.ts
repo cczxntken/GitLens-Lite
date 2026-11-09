@@ -285,6 +285,17 @@ export function repositoryItem(
   return createNode(item, 'repository', children, { root: repository.root });
 }
 
+export function loadMoreItem(command: string): GitViewNode {
+  const item = new TreeItem('加载更多', TreeItemCollapsibleState.None);
+  item.id = `gitlens-lite:more:${command}`;
+  // 不放图标，让文本组在列表中部更接近居中；整行仍可点击。
+  item.description = '+10';
+  item.tooltip = '再加载 10 条记录';
+  item.contextValue = ViewItemContext.more;
+  item.command = { command, title: '加载更多' };
+  return createNode(item, 'more');
+}
+
 export function messageItem(label: string, icon = 'info'): GitViewNode {
   const item = new TreeItem(label, TreeItemCollapsibleState.None);
   item.iconPath = new ThemeIcon(icon);

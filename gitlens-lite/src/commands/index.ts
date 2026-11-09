@@ -354,6 +354,14 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     refreshAll(services);
   });
 
+  register(Commands.loadMoreFileHistory, () => {
+    services.views.fileHistory.loadMore();
+  });
+
+  register(Commands.loadMoreLineHistory, () => {
+    services.views.lineHistory.loadMore();
+  });
+
   register(Commands.copySha, async arg => {
     const target = await resolveCommit(readArgs(arg));
     if (target == null) {
