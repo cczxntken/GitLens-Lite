@@ -323,14 +323,15 @@
     const outputHtml = review.output ? markdownHtml(review.output) : escapeHtml(output);
     const reasoning = review.reasoning || '';
     const open = openOverride != null ? openOverride : status !== 'idle';
-    const source = data.name;
-    const target = data.current.name || '当前分支';
+    // 评审方向：当前分支（准备合并）相对选中分支（目标）的改动。
+    const source = data.current.name || '当前分支';
+    const target = data.name;
 
     return `<section class="code-review">
       <div class="analysis-head">
         <div>
           <div class="analysis-title"><h2>AI 代码评审</h2>${reviewBadge(review)}</div>
-          <p class="analysis-sub">评审 ${escapeHtml(source)} 相对 ${escapeHtml(target)} 的差异代码${codeReviewMeta(review)}</p>
+          <p class="analysis-sub">评审当前分支 ${escapeHtml(source)} 相对目标分支 ${escapeHtml(target)} 的差异代码${codeReviewMeta(review)}</p>
         </div>
         <div class="analysis-actions">
           <button class="gl-btn" data-action="openCodeReviewSettings">评审设置</button>

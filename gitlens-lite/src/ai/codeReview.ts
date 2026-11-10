@@ -1,4 +1,4 @@
-import type { GitCodeReviewContext, GitCommitFile } from '../git/models';
+import type { GitCodeReviewContext, GitCommitFile, GitCommitReviewContext } from '../git/models';
 import {
   reasoningInstruction,
   type AiCodeReviewSettings,
@@ -40,21 +40,29 @@ function formatFileLine(file: GitCommitFile): string {
   return `- ${fileStatusLabel(file)} ${rename}${file.path} (${size})`;
 }
 
-export function buildCodeReviewPrompt(
+function formatFiles(files: readonly GitCommitFile[]): string {
+  const lines = files.slice(0, MaxCodeReviewFiles).map(formatFileLine);
+  if (files.length > MaxCodeReviewFiles) {
+    lines.push(`- … 其余 ${files.length - MaxCodeReviewFiles} 个文件未列出`);
+  }
+  return lines.join('\n') || '(none)';
+}
+
+function clipDiff(diff: string): string {
+  return diff.length > MaxCodeReviewDiffChars
+    ? `${diff.slice(0, MaxCodeReviewDiffChars)}\n\n[Diff truncated because it exceeded the size limit.]`
+    : diff;
+}
+
+function buildReviewSystem(
   settings: AiCodeReviewSettings,
   reasoningEffort: AiReasoningEffort,
-  context: GitCodeReviewContext,
-): { system: string; user: string } {
+  intro: readonly string[],
+): string {
   const rules = settings.rules.trim();
   const extra = settings.prompt.trim();
-  const system = [
-    [
-      'You are a senior software engineer performing a focused code review of a Git branch.',
-      'Review only the changed code in the provided diff; do not comment on code the branch did not touch.',
-      'Base every finding on the provided diff and repository facts. Do not invent files, line numbers, or behavior.',
-      `Respond in ${languageName(settings.language)}.`,
-      reasoningInstruction(reasoningEffort),
-    ],
+  return [
+    [...intro, `Respond in ${languageName(settings.language)}.`, reasoningInstruction(reasoningEffort)],
     rules ? ['Follow these custom review rules:', rules] : [],
     extra ? ['Additional instructions:', extra] : [],
     [
@@ -66,29 +74,33 @@ export function buildCodeReviewPrompt(
     .map(lines => lines.join('\n'))
     .filter(Boolean)
     .join('\n\n');
+}
 
-  const files = context.files.slice(0, MaxCodeReviewFiles).map(formatFileLine);
-  if (context.files.length > MaxCodeReviewFiles) {
-    files.push(`- … 其余 ${context.files.length - MaxCodeReviewFiles} 个文件未列出`);
-  }
+export function buildCodeReviewPrompt(
+  settings: AiCodeReviewSettings,
+  reasoningEffort: AiReasoningEffort,
+  context: GitCodeReviewContext,
+): { system: string; user: string } {
+  const system = buildReviewSystem(settings, reasoningEffort, [
+    'You are a senior software engineer performing a focused code review of the changes that the current branch (source) introduces on top of the target branch it is about to merge into.',
+    'Review only the changed code in the provided diff; do not comment on code the current branch did not touch.',
+    'Base every finding on the provided diff and repository facts. Do not invent files, line numbers, or behavior.',
+  ]);
+
   const commits = context.commits
     .map(commit => `- ${commit.shortSha} ${commit.subject} (${commit.author}, ${shortDate(commit.authorDate)})`)
     .join('\n');
-  const diff =
-    context.diff.length > MaxCodeReviewDiffChars
-      ? `${context.diff.slice(0, MaxCodeReviewDiffChars)}\n\n[Diff truncated because it exceeded the size limit.]`
-      : context.diff;
 
   const user = [
-    `Target branch: ${context.targetBranch}`,
-    `Source branch: ${context.sourceBranch}`,
+    `Target branch (selected, merge destination): ${context.targetBranch}`,
+    `Source branch (current branch to merge into target): ${context.sourceBranch}`,
     `Merge base: ${context.mergeBase}`,
     `Source commits not in target (ahead): ${context.ahead}`,
     `Target commits not in source (behind): ${context.behind}`,
     `Working tree changes: ${context.workingTreeChanges}`,
     '',
     `Changed files (${context.files.length}):`,
-    files.join('\n') || '(none)',
+    formatFiles(context.files),
     '',
     `Source commits (${context.commits.length}):`,
     commits || '(none)',
@@ -97,7 +109,51 @@ export function buildCodeReviewPrompt(
     context.diffStat || '(none)',
     '',
     'Diff (merge base → source):',
-    diff || '(none)',
+    clipDiff(context.diff) || '(none)',
+  ].join('\n');
+
+  return { system, user };
+}
+
+export function buildCommitReviewPrompt(
+  settings: AiCodeReviewSettings,
+  reasoningEffort: AiReasoningEffort,
+  context: GitCommitReviewContext,
+): { system: string; user: string } {
+  const isMerge = context.parents.length > 1;
+  const parent = context.parents[0];
+  const system = buildReviewSystem(settings, reasoningEffort, [
+    'You are a senior software engineer performing a focused code review of a single Git commit.',
+    'Review only the changed code in the provided diff; do not comment on code the commit did not touch.',
+    'Base every finding on the provided diff and commit facts. Do not invent files, line numbers, or behavior.',
+    isMerge
+      ? 'This is a merge commit reviewed against its first parent; focus on the changes it introduces relative to that parent.'
+      : 'The diff shows everything the commit introduced relative to its parent (or the empty tree for a root commit).',
+  ]);
+
+  const parents = context.parents.length > 0 ? context.parents.join(', ') : '(root commit)';
+  const base = parent != null ? `first parent ${parent}` : 'root commit (compared with the empty tree)';
+  const author = `${context.author}${context.authorEmail ? ` <${context.authorEmail}>` : ''}`;
+
+  const user = [
+    `Commit: ${context.sha}`,
+    `Subject: ${context.subject}`,
+    `Author: ${author}, ${shortDate(context.authorDate)}`,
+    `Parents: ${parents}`,
+    `Review base: ${base}`,
+    `Merge commit: ${isMerge ? 'yes' : 'no'}`,
+    '',
+    'Commit message:',
+    context.message || '(none)',
+    '',
+    `Changed files (${context.files.length}):`,
+    formatFiles(context.files),
+    '',
+    'Diff stat:',
+    context.diffStat || '(none)',
+    '',
+    'Diff (base → commit):',
+    clipDiff(context.diff) || '(none)',
   ].join('\n');
 
   return { system, user };

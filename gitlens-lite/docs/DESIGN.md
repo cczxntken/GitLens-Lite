@@ -11,7 +11,7 @@
 
 ### 非目标
 
-- 不做 GitLens Pro 的 Launchpad、Worktrees、Cloud Patches、PR 集成；AI 用于提交信息生成、合并可行性分析、AI 合并与分支差异代码评审。
+- 不做 GitLens Pro 的 Launchpad、Worktrees、Cloud Patches、PR 集成；AI 用于提交信息生成、合并可行性分析、AI 合并与分支差异/单次提交代码评审。
 - 不做浏览器版扩展（`browser` 入口）、远程开发专用逻辑。
 - 不做完整的 Rebase 编辑器、提交编辑；合并冲突处理仅覆盖 merge/pull 产生的 `MERGE_HEAD` 状态。
 - 不追求 GitLens 1172 条命令的规模，只覆盖高频命令。
@@ -43,7 +43,7 @@ gitlens-lite/
 │   │   ├── providers.ts          # 厂商、默认模型、提交/评审提示词、思考程度
 │   │   ├── mergeAnalysis.ts      # 合并分析提示词与结论解析
 │   │   ├── mergeResolution.ts    # 冲突块解析、冲突合并/合并提交信息提示词与响应解析
-│   │   ├── codeReview.ts         # 代码评审提示词与结论解析
+│   │   ├── codeReview.ts         # 分支/提交代码评审提示词与结论解析
 │   │   └── errors.ts             # AI 调用错误类型
 │   ├── services/
 │   │   ├── gitCli.ts             # execFile 封装
@@ -55,13 +55,13 @@ gitlens-lite/
 │   │   ├── aiChat.ts             # OpenAI 兼容 SSE 流式客户端（合并分析/代码评审共用）
 │   │   ├── aiCommitMessage.ts    # 提交信息请求、响应清理、取消/超时
 │   │   ├── aiMergeAnalysis.ts    # 合并分析请求（复用 aiChat）
-│   │   ├── aiCodeReview.ts       # 分支差异代码评审请求（复用 aiChat）
+│   │   ├── aiCodeReview.ts       # 分支差异/单次提交代码评审请求（复用 aiChat）
 │   │   ├── aiMergeResolver.ts    # AI 冲突合并/合并提交信息非流式请求
 │   │   └── aiMerge.ts            # 冲突扫描、文本冲突写回、二进制与单侧冲突分类
 │   ├── views/                    # 9 个 TreeDataProvider
 │   └── webviews/                 # 提交详情、分支详情、合并冲突、AI 设置、消息协议
 ├── media/                        # Webview CSS/JS、图标
-├── test/unit/                    # 43 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
+├── test/unit/                    # 55 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
 ├── test/integration/             # @vscode/test-electron
 └── docs/                         # 调研、设计、验证、截图
 ```
@@ -77,7 +77,7 @@ activate()
  │   ├─ 非仓库目录向下扫描 2 层
  │   └─ 为 .git 建立 FileSystemWatcher（HEAD/index/refs/packed-refs）
  ├─ new ViewsController()            注册 9 个 TreeDataProvider
- ├─ new CommitDetailsController()    提交详情面板
+ ├─ new CommitDetailsController()    提交详情面板（含 AI 代码评审）
  ├─ new BranchDetailsController()    分支详情面板
  ├─ new AnnotationsController()      状态栏 + 编辑器装饰 + context key
  ├─ new GitCodeLensProvider()        languages.registerCodeLensProvider
@@ -316,26 +316,34 @@ activate()
 
 ### 7.7 AI 代码评审
 
-- 入口：分支详情面板在非当前分支且存在当前分支时显示“AI 代码评审”区域，动作包括“评审设置”“AI 评审分支差异”“取消评审”。
-- `GitRepository.getCodeReviewContext(source, target)` 收集：
+- 两个入口共用“代码评审设置”（评审模型、评审规则、自定义提示词、输出语言与思考程度）：
+  - 分支详情面板在选中分支不是当前分支时显示“AI 代码评审”区域，动作包括“评审设置”“AI 评审分支差异”“取消评审”；评审方向为**当前分支（准备合并）→ 选中分支（目标）**，与同面板“合并分析”的选中分支 → 当前分支方向相反；
+  - 提交详情面板在操作区显示“AI 评审”，评审区域提供“评审设置”“AI 评审这次提交/重新评审”“取消评审”。
+- `GitRepository.getCodeReviewContext(当前分支, 选中分支)` 收集分支评审上下文（`source = 当前分支`、`target = 选中分支`，merge-base 至当前分支的差异）：
   - `merge-base(target, source)`（无共同祖先时返回空，面板提示无法评审）；
-  - target...source 的领先/落后、源分支最多 30 条提交、`git status` 更改数量；
+  - target...source 的领先/落后、当前分支最多 30 条提交、`git status` 更改数量；发起前要求当前分支相对选中分支存在新提交（`behindOfCurrent > 0`），否则提示无需评审；
   - `diff --numstat -M` + `diff --name-status -M` 合并出的变更文件（含重命名与二进制标记）、`diff --stat`、`diff --unified=3 -M` 差异正文。
-- `AiCodeReviewService` 经 `streamAiChat` 请求模型；提示词由 `buildCodeReviewPrompt` 生成：
-  - system：资深评审角色、只评审差异代码、输出语言、思考程度、评审规则、自定义提示词，以及固定的 `结论：通过 | 需修改 | 高风险` 约定；
-  - user：目标/源分支、merge-base、领先/落后、工作区更改、变更文件列表（最多 200 条）、源提交、diff stat 与差异正文（上限 80,000 字符，超出截断并标注）。
+- `GitRepository.getCommitReviewContext(sha)` 收集提交评审上下文：
+  - 复用 `getCommitDetails` 的提交信息、父提交与变更文件；
+  - 差异固定相对第一父提交（`git diff -M parent sha`）；根提交使用 `git diff-tree --root -p` 与空树比较；合并提交也按第一父提交评审，与提交详情的“更改的文件”口径一致；
+  - `git diff --stat -M` 变更统计与 `--unified=3 -M` 差异正文。
+- `AiCodeReviewService` 经 `streamAiChat` 请求模型；提示词分别由 `buildCodeReviewPrompt` / `buildCommitReviewPrompt` 生成，共用资深评审角色、规则/提示词、输出语言、思考程度与固定的 `结论：通过 | 需修改 | 高风险` 约定：
+  - 分支 user：目标分支（选中）+ 源分支（当前分支，待合并）、merge-base、领先/落后、工作区更改、变更文件列表（最多 200 条）、当前分支提交、diff stat 与差异正文；
+  - 提交 user：提交 SHA、标题、作者、父提交、评审基线、是否合并提交、完整提交信息、变更文件列表、diff stat 与差异正文；
+  - 差异正文上限 80,000 字符，超出截断并标注。
 - 评审结果：
   - 流式展示报告与思考过程，保留上限 40,000 字符；评审报告由共享 Markdown 渲染器渲染；
   - `parseCodeReviewVerdict` 解析结论行为 `pass / changes / risky`，顶部展示结论徽标，失败或取消时保留已接收内容；
-  - 评审状态保存在 `BranchDetailsController`，分支 SHA、当前分支或选择分支变化、切换分支、拉取/合并/变基/重置/重命名时自动取消并清空。
+  - 分支评审状态保存在 `BranchDetailsController`，分支 SHA、当前分支或选择分支变化、切换分支、拉取/合并/变基/重置/重命名时自动取消并清空；
+  - 提交评审状态保存在 `CommitDetailsController`，以提交 SHA 为键；切换到其他提交或销毁面板时取消并清空，刷新时保留同一提交的评审结果。Webview 在评审开始前不渲染评审区域，状态更新时插入并按运行/完成状态展开。
 
 ### 7.8 AI 结果富文本渲染
 
-- `media/markdown.js` 是 Webview 内无第三方依赖的 Markdown 渲染器，同时供“AI 合并分析”和“AI 代码评审”结果区使用；`media/markdown.css` 只作用于 `.gl-markdown`，由 `getBranchWebviewHtml` 按页面加载。
+- `media/markdown.js` 是 Webview 内无第三方依赖的 Markdown 渲染器，同时供“AI 合并分析”和“AI 代码评审”结果区使用；`media/markdown.css` 只作用于 `.gl-markdown`，`media/review.css` 提供两处评审共用的执行步骤、徽标、思考过程与结果区样式，二者均由 `getBranchWebviewHtml` / `getWebviewHtml` 按页面加载。
 - 支持标题、加粗、斜体、删除线、行内代码、围栏代码块（带语言标签）、有序/无序与嵌套列表、引用、表格、分隔线与链接；流式期间未闭合的围栏代码块、粗体或表格按已接收内容容错渲染。
 - 配色采用主题令牌并参考 opencode 的 Markdown 主题映射：标题使用 `charts.purple`（H1/H2 最亮，H3-H6 递减），加粗使用 `charts.orange`，斜体使用 `charts.yellow`，行内代码与代码块使用 `charts.green`，链接使用 `textLink.foreground`，列表与引用使用主题辅助色。
 - 安全边界：原始 HTML 全部转义；链接与图片仅接受 `http:`、`https:`、`mailto:`，其他协议只渲染标签文本；语言标签与属性统一转义；不加载 AI 输出中的远程图片。
-- Webview 收到 `analysisChunk` / `codeReviewChunk` 时先累积原始文本，再以 80ms 节流重绘；重绘前记录滚动位置，用户停留在底部时自动跟随，否则保持原位置。点击链接经 `openExternal` 消息交给宿主校验协议后打开。
+- Webview 收到 `analysisChunk` / `codeReviewChunk` / `commitReviewChunk` 时先累积原始文本，再以 80ms 节流重绘；重绘前记录滚动位置，用户停留在底部时自动跟随，否则保持原位置。点击链接经 `openExternal` 消息交给宿主校验协议后打开。
 
 ## 8. 命令与安全
 
@@ -366,7 +374,7 @@ activate()
 
 ## 10. 测试与验证
 
-- 单元测试：52 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/流式分析/SecretStorage 隔离，代码评审默认设置与规范化、评审提示词与结论解析、评审流式请求 mock，Markdown 富文本渲染与转义/链接协议过滤，以及冲突块解析/diff3/CRLF/多块写回、AI 冲突响应解析、合并提交信息提示词与规范化、AI 合并请求 mock。
+- 单元测试：55 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/流式分析/SecretStorage 隔离，代码评审默认设置与规范化、分支/提交评审提示词与结论解析、评审流式请求 mock，Markdown 富文本渲染与转义/链接协议过滤，以及冲突块解析/diff3/CRLF/多块写回、AI 冲突响应解析、合并提交信息提示词与规范化、AI 合并请求 mock。
 - 集成测试：真实 VS Code 扩展宿主 + 临时多分支仓库，验证：
   - 扩展激活、API 返回；
   - 仓库发现（main 分支）；

@@ -230,10 +230,19 @@ async function run() {
       await delay(1200);
     }
     if (visual === 'code-review-panel') {
+      // 评审方向为当前分支 → 目标分支：先把当前分支切到 review，再打开目标分支 main 的详情。
+      try {
+        execFileSync('git', ['merge', '--abort'], { cwd: root, stdio: 'ignore' });
+      } catch {
+        // 没有进行中的合并时忽略。
+      }
+      execFileSync('git', ['checkout', '-q', 'review'], { cwd: root, stdio: 'ignore' });
+      await api.refresh();
+      await delay(800);
       await vscode.commands.executeCommand('gitlens-lite.showBranchDetails', {
         root,
-        branch: 'review',
-        fullName: 'refs/heads/review',
+        branch: 'main',
+        fullName: 'refs/heads/main',
       });
       await delay(1500);
     }

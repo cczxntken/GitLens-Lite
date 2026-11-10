@@ -56,6 +56,7 @@ export interface CommitDetailsPayload {
     deletions: number;
     binary: boolean;
   }>;
+  codeReview?: CodeReviewPayload;
 }
 
 function avatarsEnabled(): boolean {
@@ -66,6 +67,7 @@ export async function createCommitDetailsPayload(
   repository: GitRepository,
   details: GitCommitDetails,
   locale: string,
+  codeReview?: CodeReviewPayload,
 ): Promise<CommitDetailsPayload> {
   const remoteUrls = await repository.getRemoteUrls();
   const hasRemote = getWebRemote(remoteUrls) != null;
@@ -105,6 +107,7 @@ export async function createCommitDetailsPayload(
       deletions: file.deletions,
       binary: file.binary,
     })),
+    codeReview,
   };
 }
 

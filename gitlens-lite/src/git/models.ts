@@ -114,6 +114,20 @@ export interface GitCodeReviewContext {
   workingTreeChanges: number;
 }
 
+export interface GitCommitReviewContext {
+  sha: string;
+  shortSha: string;
+  subject: string;
+  message: string;
+  author: string;
+  authorEmail: string;
+  authorDate: Date;
+  parents: string[];
+  files: GitCommitFile[];
+  diffStat: string;
+  diff: string;
+}
+
 export interface GitMergeState {
   mergeHead: string;
   targetBranch?: string;

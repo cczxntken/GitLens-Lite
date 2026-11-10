@@ -561,14 +561,15 @@ export class BranchDetailsController implements Disposable {
       return;
     }
     if (current === this._name) {
-      void window.showInformationMessage('GitLens Lite: 请选择另一个分支进行代码评审。');
+      void window.showInformationMessage('GitLens Lite: 当前分支不能作为评审目标，请选择准备合并到的目标分支。');
       return;
     }
 
+    // 评审方向：当前分支（待合并）相对选中分支（目标）的改动。
     const metrics = await repository.getBranchMetrics(this._name, current);
-    if (metrics.aheadOfCurrent === 0) {
+    if (metrics.behindOfCurrent === 0) {
       void window.showInformationMessage(
-        `GitLens Lite: “${this._name}” 没有相对 “${current}” 的新提交，无需评审。`,
+        `GitLens Lite: 当前分支 “${current}” 没有相对 “${this._name}” 的新提交，无需评审。`,
       );
       return;
     }
@@ -615,7 +616,7 @@ export class BranchDetailsController implements Disposable {
     this._postCodeReview();
 
     try {
-      const context = await repository.getCodeReviewContext(this._name, current);
+      const context = await repository.getCodeReviewContext(current, this._name);
       if (generation !== this._codeReviewGeneration || this._codeReview == null) return;
       if (context == null) throw new Error('无法收集代码评审上下文');
 
@@ -624,7 +625,7 @@ export class BranchDetailsController implements Disposable {
       this._setCodeReviewStep(
         'collect',
         'done',
-        `基线 ${context.mergeBase.slice(0, 7)} · 领先 ${context.ahead} 个提交`,
+        `基线 ${context.mergeBase.slice(0, 7)} · 当前分支领先 ${context.ahead} 个提交`,
       );
       this._setCodeReviewStep(
         'files',

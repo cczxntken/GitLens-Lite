@@ -43,7 +43,7 @@ export interface AiCodeReviewSettings {
   reasoningEffort: AiReasoningEffort;
 }
 
-export const AiUserAgent = 'gitlens-lite/1.11.0';
+export const AiUserAgent = 'gitlens-lite/1.13.0';
 
 const ProviderList: AiProviderDefinition[] = [
   {
@@ -140,7 +140,7 @@ export const DefaultReviewRules = [
 ].join('\n');
 
 export const DefaultCodeReviewRules = [
-  '你是一名资深代码审查专家。请审查该分支相对当前分支引入的代码差异，只评论差异代码，不要评论未改动的代码。逐项检查：',
+  '你是一名资深代码审查专家。请审查当前分支相对目标分支引入的代码差异（当前分支准备合并到目标分支），只评论差异代码，不要评论未改动的代码。逐项检查：',
   '1. 逻辑缺陷：条件分支覆盖、边界条件、空值/越界、异常与失败路径。',
   '2. 并发与状态：共享状态、异步竞态、幂等性、资源生命周期与清理。',
   '3. 接口与兼容：公共接口、数据格式、序列化字段、配置项与外部依赖是否被破坏。',

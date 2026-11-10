@@ -71,12 +71,12 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
   await GitService.initialize();
 
   const views = new ViewsController();
-  const commitDetails = new CommitDetailsController(context.extensionUri);
   const aiSettings = new AiSettingsService(context);
   const ai = new AiCommitMessageService();
   const aiAnalysis = new AiMergeAnalysisService();
   const aiCodeReview = new AiCodeReviewService();
   const aiMerge = new AiMergeService();
+  const commitDetails = new CommitDetailsController(context.extensionUri, aiSettings, aiCodeReview);
   const conflicts = new MergeConflictsController(context.extensionUri, aiSettings, aiMerge);
   const aiSettingsPanel = new AiSettingsPanelController(context.extensionUri, aiSettings);
   const branchDetails = new BranchDetailsController(context.extensionUri, aiSettings, aiAnalysis, aiCodeReview);

@@ -138,6 +138,15 @@ code,
   background: var(--vscode-button-hoverBackground);
 }
 
+.gl-btn.danger {
+  color: var(--gl-deleted);
+  border-color: color-mix(in srgb, var(--gl-deleted) 30%, transparent);
+}
+
+.gl-btn.danger:hover {
+  background: color-mix(in srgb, var(--gl-deleted) 12%, transparent);
+}
+
 .gl-btn:disabled {
   opacity: 0.5;
   cursor: default;

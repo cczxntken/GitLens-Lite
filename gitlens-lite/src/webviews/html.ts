@@ -6,12 +6,15 @@ export function getMediaRoot(extensionUri: Uri): Uri {
 }
 
 export function getWebviewHtml(webview: Webview, extensionUri: Uri): string {
-  return createWebviewHtml(webview, extensionUri, 'commitDetails');
+  return createWebviewHtml(webview, extensionUri, 'commitDetails', {
+    styles: ['review.css', 'markdown.css'],
+    scripts: ['markdown.js'],
+  });
 }
 
 export function getBranchWebviewHtml(webview: Webview, extensionUri: Uri): string {
   return createWebviewHtml(webview, extensionUri, 'branchDetails', {
-    styles: ['markdown.css'],
+    styles: ['review.css', 'markdown.css'],
     scripts: ['markdown.js'],
   });
 }

@@ -33,6 +33,8 @@
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/></svg>',
     branch:
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="3.5" r="1.7"/><circle cx="4.5" cy="12.5" r="1.7"/><circle cx="11.5" cy="6" r="1.7"/><path d="M4.5 5.2v5.6M6.2 5.7c1.7 0 3.6-.2 4.1-2.1"/></svg>',
+    review:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.5 2.5h9v11h-9v-11Z"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg>',
   };
 
   function escapeHtml(value) {
@@ -54,6 +56,40 @@
 
   function icon(name) {
     return icons[name] || '';
+  }
+
+  const markdown = window.GitLensMarkdown;
+  const markdownRenderStates = new WeakMap();
+  const markdownRenderInterval = 80;
+  let markdownMissingReported = false;
+
+  function markdownHtml(text) {
+    if (markdown == null) {
+      if (!markdownMissingReported) {
+        console.error('GitLens Lite: Markdown 渲染器未加载，AI 结果将以纯文本显示。');
+        markdownMissingReported = true;
+      }
+      return escapeHtml(text);
+    }
+    return markdown.render(text);
+  }
+
+  function scheduleMarkdownRender(element, text) {
+    let state = markdownRenderStates.get(element);
+    if (state == null) {
+      state = { timer: 0, lastAt: 0, text: '' };
+      markdownRenderStates.set(element, state);
+    }
+    state.text = text;
+    if (state.timer !== 0) return;
+    const wait = Math.max(0, markdownRenderInterval - (performance.now() - state.lastAt));
+    state.timer = window.setTimeout(() => {
+      state.timer = 0;
+      if (!element.isConnected) return;
+      state.lastAt = performance.now();
+      if (markdown != null) markdown.renderInto(element, state.text, { streaming: true });
+      else element.innerHTML = markdownHtml(state.text);
+    }, wait);
   }
 
   function avatarHtml(avatar, initials, size) {
@@ -117,6 +153,143 @@
     return rows;
   }
 
+  function reviewVerdictMeta(verdict) {
+    const map = {
+      pass: { label: '通过', className: 'safe' },
+      changes: { label: '需修改', className: 'caution' },
+      risky: { label: '高风险', className: 'risky' },
+    };
+    return map[verdict] || null;
+  }
+
+  function reviewBadge(review) {
+    const status = review?.status || 'idle';
+    if (status === 'running') return '<span class="analysis-badge running">评审中</span>';
+    if (status === 'error') return '<span class="analysis-badge error">失败</span>';
+    if (status === 'cancelled') return '<span class="analysis-badge muted">已取消</span>';
+    if (status === 'done') {
+      const verdict = reviewVerdictMeta(review.verdict);
+      return verdict
+        ? `<span class="analysis-badge ${verdict.className}">${verdict.label}</span>`
+        : '<span class="analysis-badge done">已完成</span>';
+    }
+    return '<span class="analysis-badge muted">未评审</span>';
+  }
+
+  function reviewStepRow(step) {
+    const symbol = step.status === 'done' ? '✓' : step.status === 'running' ? '◌' : step.status === 'error' ? '!' : '·';
+    return `<div class="analysis-step ${escapeHtml(step.status)}">
+      <span class="step-dot">${symbol}</span>
+      <div class="step-main">
+        <div class="step-label">${escapeHtml(step.label)}</div>
+        ${step.detail ? `<div class="step-detail">${escapeHtml(step.detail)}</div>` : ''}
+      </div>
+    </div>`;
+  }
+
+  function reviewScope(data) {
+    const parents = data.parents || [];
+    if (parents.length === 0) return { base: '空树', note: '' };
+    if (parents.length > 1) {
+      return { base: `第一父提交 ${parents[0].slice(0, 7)}`, note: ' · 合并提交按第一父提交评审' };
+    }
+    return { base: `父提交 ${parents[0].slice(0, 7)}`, note: '' };
+  }
+
+  function reviewHtml(data, openOverride) {
+    const review = data.codeReview;
+    if (review == null) return '';
+    const status = review.status || 'idle';
+    const running = status === 'running';
+    const steps =
+      review.steps && review.steps.length
+        ? review.steps.map(reviewStepRow).join('')
+        : `<div class="analysis-empty">${status === 'idle' ? '点击“AI 评审”开始。' : '准备评审上下文…'}</div>`;
+    const output = review.output || (running ? '等待模型输出…' : '尚未生成评审报告。');
+    const outputHtml = review.output ? markdownHtml(review.output) : escapeHtml(output);
+    const reasoning = review.reasoning || '';
+    const open = openOverride != null ? openOverride : status !== 'idle';
+    const scope = reviewScope(data);
+    const meta = [];
+    if (review.fileCount != null) meta.push(`${review.fileCount} 个文件`);
+    if (review.model) meta.push(`${review.providerLabel || ''} / ${review.model}`);
+    const metaText = meta.length ? ` · ${meta.map(escapeHtml).join(' · ')}` : '';
+
+    return `<section class="gl-review commit-review">
+      <div class="analysis-head">
+        <div>
+          <div class="analysis-title"><h2>AI 代码评审</h2>${reviewBadge(review)}</div>
+          <p class="analysis-sub">评审 ${escapeHtml(data.shortSha)} 相对${escapeHtml(scope.base)}的改动${escapeHtml(scope.note)}${metaText}</p>
+        </div>
+        <div class="analysis-actions">
+          <button class="gl-btn" data-action="openCodeReviewSettings">评审设置</button>
+          ${
+            running
+              ? '<button class="gl-btn danger" data-action="cancelReview">取消评审</button>'
+              : `<button class="gl-btn primary" data-action="reviewCommit">${icon('review')}${status === 'done' ? '重新评审' : 'AI 评审这次提交'}</button>`
+          }
+        </div>
+      </div>
+      <details class="analysis-output"${open ? ' open' : ''}>
+        <summary>
+          <span class="analysis-summary-label">评审过程与结果</span>
+          ${reviewBadge(review)}
+          <span class="analysis-chevron">▾</span>
+        </summary>
+        <div class="analysis-body">
+          <div class="analysis-steps" id="review-steps">${steps}</div>
+          <details class="analysis-reasoning" id="review-reasoning-box"${reasoning ? '' : ' hidden'}>
+            <summary>模型思考过程</summary>
+            <pre id="review-reasoning" class="analysis-reasoning-text">${escapeHtml(reasoning)}</pre>
+          </details>
+          <div class="analysis-result-head">评审报告</div>
+          <div id="review-result" class="analysis-result gl-markdown"${review.output ? '' : ' data-placeholder="true"'}>${outputHtml}</div>
+          ${review.error ? `<div class="analysis-error">${escapeHtml(review.error)}</div>` : ''}
+        </div>
+      </details>
+    </section>`;
+  }
+
+  function updateReview(review) {
+    if (payload == null) return;
+    const previous = payload.codeReview;
+    const previousStatus = previous?.status || 'idle';
+    payload.codeReview = review;
+    const section = document.querySelector('.commit-review');
+    if (section == null) {
+      render(payload);
+      return;
+    }
+    const details = section.querySelector('details.analysis-output');
+    let open = details?.open;
+    if (previousStatus === 'idle' && review.status === 'running') {
+      open = true;
+    }
+    section.outerHTML = reviewHtml(payload, open);
+  }
+
+  function appendReviewText(text) {
+    if (!text || payload == null || payload.codeReview == null) return;
+    payload.codeReview.output = (payload.codeReview.output || '') + text;
+    const element = document.getElementById('review-result');
+    if (element == null) return;
+    if (element.dataset.placeholder === 'true') {
+      element.innerHTML = '';
+      delete element.dataset.placeholder;
+    }
+    scheduleMarkdownRender(element, payload.codeReview.output);
+  }
+
+  function appendReviewReasoningText(text) {
+    if (!text || payload == null || payload.codeReview == null) return;
+    payload.codeReview.reasoning = (payload.codeReview.reasoning || '') + text;
+    const element = document.getElementById('review-reasoning');
+    if (element == null) return;
+    element.textContent += text;
+    const box = document.getElementById('review-reasoning-box');
+    if (box != null) box.removeAttribute('hidden');
+  }
+
   function render(data) {
     settle();
     payload = data;
@@ -155,6 +328,7 @@
         </div>
         <div class="actions">
           <button class="gl-btn primary" data-action="copySha">${icon('copy')}复制哈希</button>
+          <button class="gl-btn" data-action="reviewCommit">${icon('review')}AI 评审</button>
           <button class="gl-btn" data-action="createBranch">${icon('branch')}创建新分支</button>
           <button class="gl-btn" data-action="copyMessage">复制信息</button>
           ${
@@ -192,6 +366,7 @@
           ${filesHtml(data.files)}
         </div>
       </section>
+      ${reviewHtml(data)}
       <section class="meta">
         <div class="meta-grid">
           <div class="meta-item">
@@ -285,6 +460,12 @@
     if (message == null) return;
     if (message.type === 'render') {
       render(message.payload);
+    } else if (message.type === 'commitReviewState') {
+      updateReview(message.review);
+    } else if (message.type === 'commitReviewChunk') {
+      appendReviewText(message.text);
+    } else if (message.type === 'commitReviewReasoningChunk') {
+      appendReviewReasoningText(message.text);
     } else if (message.type === 'error') {
       renderError(message.message);
     } else if (message.type === 'ping') {

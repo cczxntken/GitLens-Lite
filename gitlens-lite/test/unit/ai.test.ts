@@ -16,6 +16,7 @@ import {
 } from '../../src/ai/providers';
 import {
   buildCodeReviewPrompt,
+  buildCommitReviewPrompt,
   codeReviewVerdictLabel,
   parseCodeReviewVerdict,
 } from '../../src/ai/codeReview';
@@ -33,7 +34,7 @@ import { AiCommitMessageService } from '../../src/services/aiCommitMessage';
 import { AiCodeReviewService } from '../../src/services/aiCodeReview';
 import { AiMergeAnalysisService } from '../../src/services/aiMergeAnalysis';
 import { AiMergeResolverService } from '../../src/services/aiMergeResolver';
-import type { GitCodeReviewContext, GitMergeAnalysisContext } from '../../src/git/models';
+import type { GitCodeReviewContext, GitCommitReviewContext, GitMergeAnalysisContext } from '../../src/git/models';
 import { AiSettingsService } from '../../src/services/aiSettings';
 import type { ExtensionContext } from 'vscode';
 
@@ -145,11 +146,81 @@ test('代码评审提示词包含规则、提示词、文件与差异', () => {
   assert.match(prompt.system, /重点检查并发与资源释放/);
   assert.match(prompt.system, /只输出高优先级问题/);
   assert.match(prompt.system, /结论：通过/);
+  assert.match(prompt.system, /current branch \(source\)/);
   assert.match(prompt.system, /Reason deeply/);
+  assert.match(prompt.user, /Target branch \(selected, merge destination\): main/);
+  assert.match(prompt.user, /Source branch \(current branch to merge into target\): feature/);
   assert.match(prompt.user, /A src\/new\.ts/);
   assert.match(prompt.user, /R src\/legacy\.ts → src\/old\.ts/);
   assert.match(prompt.user, /Source commits not in target \(ahead\): 2/);
   assert.match(prompt.user, /\+export const value = 1;/);
+});
+
+test('提交评审提示词包含提交、父提交、文件与差异', () => {
+  const settings = defaultAiCodeReviewSettings();
+  settings.rules = '重点检查错误处理。';
+  settings.prompt = '只输出阻断性问题。';
+  const context: GitCommitReviewContext = {
+    sha: 'c'.repeat(40),
+    shortSha: 'ccccccc',
+    subject: 'fix: 处理空值',
+    message: 'fix: 处理空值\n\n补充边界判断。',
+    author: 'Test User',
+    authorEmail: 'test@example.com',
+    authorDate: new Date('2026-11-10T12:00:00Z'),
+    parents: ['b'.repeat(40)],
+    files: [
+      { path: 'src/a.ts', status: 'modified', additions: 3, deletions: 2, binary: false },
+      { path: 'logo.png', status: 'added', additions: 0, deletions: 0, binary: true },
+    ],
+    diffStat: ' src/a.ts | 5 +++--',
+    diff: '+const value = 1;',
+  };
+  const prompt = buildCommitReviewPrompt(settings, 'high', context);
+  assert.match(prompt.system, /single Git commit/);
+  assert.match(prompt.system, /重点检查错误处理/);
+  assert.match(prompt.system, /只输出阻断性问题/);
+  assert.match(prompt.system, /结论：通过/);
+  assert.match(prompt.system, /Reason deeply/);
+  assert.match(prompt.user, new RegExp(`Commit: ${context.sha}`));
+  assert.match(prompt.user, /Subject: fix: 处理空值/);
+  assert.match(prompt.user, /Test User <test@example\.com>/);
+  assert.match(prompt.user, /Review base: first parent b{40}/);
+  assert.match(prompt.user, /Merge commit: no/);
+  assert.match(prompt.user, /M src\/a\.ts \(\+3 -2\)/);
+  assert.match(prompt.user, /A logo\.png \(binary\)/);
+  assert.match(prompt.user, /\+const value = 1;/);
+});
+
+test('根提交与合并提交使用不同的评审基线', () => {
+  const settings = defaultAiCodeReviewSettings();
+  const base: GitCommitReviewContext = {
+    sha: 'c'.repeat(40),
+    shortSha: 'ccccccc',
+    subject: 'fix: 处理空值',
+    message: 'fix: 处理空值',
+    author: 'Test User',
+    authorEmail: 'test@example.com',
+    authorDate: new Date('2026-11-10T12:00:00Z'),
+    parents: [],
+    files: [{ path: 'src/a.ts', status: 'added', additions: 1, deletions: 0, binary: false }],
+    diffStat: ' src/a.ts | 1 +',
+    diff: '+const value = 1;',
+  };
+
+  const rootPrompt = buildCommitReviewPrompt(settings, 'medium', base);
+  assert.match(rootPrompt.system, /empty tree for a root commit/);
+  assert.match(rootPrompt.user, /Parents: \(root commit\)/);
+  assert.match(rootPrompt.user, /Review base: root commit \(compared with the empty tree\)/);
+
+  const mergePrompt = buildCommitReviewPrompt(settings, 'medium', {
+    ...base,
+    parents: ['b'.repeat(40), 'd'.repeat(40)],
+  });
+  assert.match(mergePrompt.system, /merge commit reviewed against its first parent/);
+  assert.match(mergePrompt.user, /Review base: first parent b{40}/);
+  assert.match(mergePrompt.user, new RegExp(`Parents: b{40}, d{40}`));
+  assert.match(mergePrompt.user, /Merge commit: yes/);
 });
 
 test('代码评审结论解析与标签', () => {
@@ -313,6 +384,54 @@ test('AiCodeReviewService 流式返回评审报告与思考过程', async () => 
     assert.equal(chunks.join(''), result);
     assert.equal(reasoningChunks.join(''), '先看差异文件。');
     assert.equal(body?.model, 'code-review-model');
+    assert.equal(body?.stream, true);
+  } finally {
+    await server.close();
+  }
+});
+
+test('AiCodeReviewService 评审单个提交并返回报告', async () => {
+  let body: { model?: string; stream?: boolean } | undefined;
+  const server = await listen((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    request.on('end', () => {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.write(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: '结论：通过\n## 提交评审\n改动合理。' } }] })}\n\n`,
+      );
+      response.end('data: [DONE]\n\n');
+    });
+  });
+
+  try {
+    const review = defaultAiCodeReviewSettings();
+    review.provider = 'custom';
+    review.models.custom = 'commit-review-model';
+    const config = resolveAiProviderConfig('custom', review.models, server.baseUrl);
+    const context: GitCommitReviewContext = {
+      sha: 'c'.repeat(40),
+      shortSha: 'ccccccc',
+      subject: 'fix: 处理空值',
+      message: 'fix: 处理空值',
+      author: 'Test User',
+      authorEmail: 'test@example.com',
+      authorDate: new Date('2026-11-10T12:00:00Z'),
+      parents: ['b'.repeat(40)],
+      files: [{ path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, binary: false }],
+      diffStat: ' src/a.ts | 2 +-',
+      diff: '-old\n+new',
+    };
+    const chunks: string[] = [];
+    const service = new AiCodeReviewService();
+    const result = await service.reviewCommit(review, config, 'test-key', context, {
+      onChunk: text => chunks.push(text),
+      onReasoning: () => undefined,
+    });
+    assert.equal(result, '结论：通过\n## 提交评审\n改动合理。');
+    assert.equal(chunks.join(''), result);
+    assert.equal(body?.model, 'commit-review-model');
     assert.equal(body?.stream, true);
   } finally {
     await server.close();

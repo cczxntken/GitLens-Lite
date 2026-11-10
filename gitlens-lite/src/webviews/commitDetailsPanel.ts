@@ -1,4 +1,5 @@
 import {
+  CancellationTokenSource,
   Uri,
   ViewColumn,
   commands,
@@ -7,13 +8,16 @@ import {
   type Disposable,
   type WebviewPanel,
 } from 'vscode';
+import { parseCodeReviewVerdict } from '../ai/codeReview';
+import { Config } from '../config';
 import { Commands } from '../constants';
 import { truncateText } from '../git/formats';
 import type { GitCommitDetails } from '../git/models';
 import { Logger } from '../log';
+import type { AiCodeReviewService } from '../services/aiCodeReview';
+import type { AiSettingsService } from '../services/aiSettings';
 import { GitService } from '../services/gitService';
-import { Config } from '../config';
-import { createCommitDetailsPayload } from './data';
+import { createCommitDetailsPayload, type CodeReviewPayload } from './data';
 import { getMediaRoot, getWebviewHtml } from './html';
 
 interface WebviewMessage {
@@ -31,11 +35,22 @@ export class CommitDetailsController implements Disposable {
   private _details: GitCommitDetails | undefined;
   private _generation = 0;
   private _disposed = false;
+  private _codeReview: CodeReviewPayload | undefined;
+  private _codeReviewSha: string | undefined;
+  private _codeReviewAbort: CancellationTokenSource | undefined;
+  private _codeReviewGeneration = 0;
 
-  constructor(private readonly _extensionUri: Uri) {}
+  constructor(
+    private readonly _extensionUri: Uri,
+    private readonly _aiSettings: AiSettingsService,
+    private readonly _aiCodeReview: AiCodeReviewService,
+  ) {}
 
   async show(root: string, sha: string): Promise<void> {
     if (this._disposed) return;
+    if (this._root !== root || this._sha !== sha) {
+      this._clearCodeReview();
+    }
     this._root = root;
     this._sha = sha;
 
@@ -104,7 +119,11 @@ export class CommitDetailsController implements Disposable {
       }
 
       this._details = details;
-      const payload = await createCommitDetailsPayload(repository, details, Config.getLocale());
+      if (this._codeReview != null && this._codeReviewSha !== details.sha) {
+        this._clearCodeReview();
+      }
+      const codeReview = this._codeReviewSha === details.sha ? this._codeReview : undefined;
+      const payload = await createCommitDetailsPayload(repository, details, Config.getLocale(), codeReview);
       if (generation !== this._generation || this._panel == null) return;
       this._panel.title = `${details.shortSha} · ${truncateText(details.subject, 56)}`;
       this._panel.webview.postMessage({ type: 'render', payload });
@@ -129,6 +148,15 @@ export class CommitDetailsController implements Disposable {
     switch (message.action) {
       case 'refresh':
         await this._send();
+        break;
+      case 'reviewCommit':
+        await this._startCodeReview();
+        break;
+      case 'cancelReview':
+        this._cancelCodeReview(true);
+        break;
+      case 'openCodeReviewSettings':
+        await commands.executeCommand(Commands.openAiCodeReviewSettings);
         break;
       case 'copySha':
         await env.clipboard.writeText(sha);
@@ -166,8 +194,181 @@ export class CommitDetailsController implements Disposable {
     }
   }
 
+  private async _startCodeReview(): Promise<void> {
+    if (this._root == null || this._sha == null) return;
+    if (this._codeReview?.status === 'running') return;
+
+    const repository = GitService.findRepository(this._root);
+    if (repository == null) return;
+
+    const details = this._details ?? (await repository.getCommitDetails(this._sha));
+    if (details == null) {
+      void window.showWarningMessage('GitLens Lite: 无法读取该提交，可能已被垃圾回收或仓库已变化。');
+      return;
+    }
+    if (details.files.length === 0) {
+      void window.showInformationMessage('GitLens Lite: 该提交没有可评审的代码变更。');
+      return;
+    }
+
+    const settings = this._aiSettings.getCodeReviewSettings();
+    const config = this._aiSettings.getCodeReviewRuntimeConfig(settings);
+    if (config.error) {
+      const action = await window.showWarningMessage(`GitLens Lite: ${config.error}`, '打开评审设置');
+      if (action === '打开评审设置') await commands.executeCommand(Commands.openAiCodeReviewSettings);
+      return;
+    }
+    const apiKey = await this._aiSettings.getApiKey(settings.provider);
+    if (apiKey == null) {
+      const action = await window.showWarningMessage(
+        `GitLens Lite: 尚未配置 ${config.definition.label} 的 API Key。`,
+        '打开评审设置',
+      );
+      if (action === '打开评审设置') await commands.executeCommand(Commands.openAiCodeReviewSettings);
+      return;
+    }
+
+    this._cancelCodeReview(false);
+    const generation = ++this._codeReviewGeneration;
+    const abort = new CancellationTokenSource();
+    this._codeReviewAbort = abort;
+    this._codeReviewSha = details.sha;
+    this._codeReview = {
+      status: 'running',
+      steps: [
+        { id: 'collect', label: '读取提交与评审基线', status: 'running' },
+        { id: 'files', label: '收集变更文件与差异', status: 'pending' },
+        { id: 'model', label: `调用 ${config.definition.label} / ${config.model}`, status: 'pending' },
+        { id: 'stream', label: '接收模型评审', status: 'pending' },
+        { id: 'done', label: '生成评审结论', status: 'pending' },
+      ],
+      output: '',
+      reasoning: '',
+      providerLabel: config.definition.label,
+      model: config.model,
+      startedAt: Date.now(),
+    };
+    this._postCodeReview();
+
+    try {
+      const context = await repository.getCommitReviewContext(details.sha);
+      if (generation !== this._codeReviewGeneration || this._codeReview == null) return;
+      if (context == null) throw new Error('无法收集该提交的评审上下文');
+
+      this._codeReview.fileCount = context.files.length;
+      const parent = context.parents[0];
+      const additions = context.files.reduce((sum, file) => sum + file.additions, 0);
+      const deletions = context.files.reduce((sum, file) => sum + file.deletions, 0);
+      this._setCodeReviewStep(
+        'collect',
+        'done',
+        parent != null
+          ? `相对父提交 ${parent.slice(0, 7)}${context.parents.length > 1 ? '（合并提交，按第一父提交）' : ''}`
+          : '根提交（与空树比较）',
+      );
+      this._setCodeReviewStep('files', 'done', `${context.files.length} 个文件 · +${additions} −${deletions}`);
+      this._setCodeReviewStep('model', 'running');
+      this._postCodeReview();
+
+      let firstChunk = true;
+      const output = await this._aiCodeReview.reviewCommit(
+        settings,
+        config,
+        apiKey,
+        context,
+        {
+          onChunk: text => {
+            if (generation !== this._codeReviewGeneration || this._codeReview == null) return;
+            if (firstChunk) {
+              firstChunk = false;
+              this._setCodeReviewStep('model', 'done');
+              this._setCodeReviewStep('stream', 'running');
+              this._postCodeReview();
+            }
+            this._codeReview.output += text;
+            this._panel?.webview.postMessage({ type: 'commitReviewChunk', text });
+          },
+          onReasoning: text => {
+            if (generation !== this._codeReviewGeneration || this._codeReview == null) return;
+            this._codeReview.reasoning += text;
+            this._panel?.webview.postMessage({ type: 'commitReviewReasoningChunk', text });
+          },
+        },
+        abort.token,
+      );
+      if (generation !== this._codeReviewGeneration || this._codeReview == null) return;
+
+      this._codeReview.output = output;
+      this._codeReview.verdict = parseCodeReviewVerdict(output);
+      this._codeReview.status = 'done';
+      this._codeReview.finishedAt = Date.now();
+      this._setCodeReviewStep('stream', 'done');
+      this._setCodeReviewStep('done', 'done', this._codeReview.verdict ? '已生成评审结论' : '已生成评审报告');
+      this._postCodeReview();
+    } catch (error) {
+      if (generation !== this._codeReviewGeneration || this._codeReview == null) return;
+      const message = error instanceof Error ? error.message : String(error);
+      if (abort.token.isCancellationRequested) {
+        this._codeReview.status = 'cancelled';
+        this._setCodeReviewStep('done', 'error', '评审已取消');
+      } else {
+        Logger.error('CommitDetailsController.reviewCommit', error);
+        this._codeReview.status = 'error';
+        this._codeReview.error = message;
+        for (const step of this._codeReview.steps) {
+          if (step.status === 'running') step.status = 'error';
+        }
+      }
+      this._codeReview.finishedAt = Date.now();
+      this._postCodeReview();
+    } finally {
+      if (generation === this._codeReviewGeneration) {
+        abort.dispose();
+        this._codeReviewAbort = undefined;
+      }
+    }
+  }
+
+  private _clearCodeReview(): void {
+    this._cancelCodeReview(false);
+    this._codeReview = undefined;
+    this._codeReviewSha = undefined;
+  }
+
+  private _cancelCodeReview(updateState: boolean): void {
+    this._codeReviewGeneration += 1;
+    this._codeReviewAbort?.cancel();
+    this._codeReviewAbort?.dispose();
+    this._codeReviewAbort = undefined;
+    if (updateState && this._codeReview?.status === 'running') {
+      this._codeReview.status = 'cancelled';
+      this._codeReview.finishedAt = Date.now();
+      for (const step of this._codeReview.steps) {
+        if (step.status === 'running') {
+          step.status = 'error';
+          step.detail = '已取消';
+        }
+      }
+      this._postCodeReview();
+    }
+  }
+
+  private _setCodeReviewStep(id: string, status: 'pending' | 'running' | 'done' | 'error', detail?: string): void {
+    const step = this._codeReview?.steps.find(item => item.id === id);
+    if (step == null) return;
+    step.status = status;
+    step.detail = detail;
+  }
+
+  private _postCodeReview(): void {
+    if (this._panel != null && this._ready && this._codeReview != null) {
+      void this._panel.webview.postMessage({ type: 'commitReviewState', review: this._codeReview });
+    }
+  }
+
   dispose(): void {
     this._disposed = true;
+    this._cancelCodeReview(false);
     this._panel?.dispose();
     this._panel = undefined;
   }

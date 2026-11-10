@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { CancellationToken } from 'vscode';
-import { buildCodeReviewPrompt } from '../ai/codeReview';
+import { buildCodeReviewPrompt, buildCommitReviewPrompt } from '../ai/codeReview';
 import type { AiCodeReviewSettings, AiRuntimeConfig } from '../ai/providers';
-import type { GitCodeReviewContext } from '../git/models';
+import type { GitCodeReviewContext, GitCommitReviewContext } from '../git/models';
 import { sanitizeAiReport, streamAiChat, type AiChatCallbacks } from './aiChat';
 
 const RequestTimeout = 180_000;
@@ -21,6 +21,42 @@ export class AiCodeReviewService {
     callbacks: CodeReviewCallbacks,
     token?: CancellationToken,
   ): Promise<string> {
+    return this._request(
+      settings,
+      config,
+      apiKey,
+      buildCodeReviewPrompt(settings, settings.reasoningEffort, context),
+      callbacks,
+      token,
+    );
+  }
+
+  async reviewCommit(
+    settings: AiCodeReviewSettings,
+    config: AiRuntimeConfig,
+    apiKey: string,
+    context: GitCommitReviewContext,
+    callbacks: CodeReviewCallbacks,
+    token?: CancellationToken,
+  ): Promise<string> {
+    return this._request(
+      settings,
+      config,
+      apiKey,
+      buildCommitReviewPrompt(settings, settings.reasoningEffort, context),
+      callbacks,
+      token,
+    );
+  }
+
+  private async _request(
+    settings: AiCodeReviewSettings,
+    config: AiRuntimeConfig,
+    apiKey: string,
+    prompt: { system: string; user: string },
+    callbacks: CodeReviewCallbacks,
+    token?: CancellationToken,
+  ): Promise<string> {
     const { content } = await streamAiChat(
       {
         provider: settings.provider,
@@ -28,7 +64,7 @@ export class AiCodeReviewService {
         apiKey,
         sessionId: this._sessionId,
         reasoningEffort: settings.reasoningEffort,
-        prompt: buildCodeReviewPrompt(settings, settings.reasoningEffort, context),
+        prompt,
         timeoutMs: RequestTimeout,
       },
       {

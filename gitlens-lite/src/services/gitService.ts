@@ -10,6 +10,7 @@ import type {
   GitCommit,
   GitCommitDetails,
   GitCommitFile,
+  GitCommitReviewContext,
   GitConflictSide,
   GitConflictStage,
   GitContributor,
@@ -676,6 +677,42 @@ export class GitRepository {
       diffStat: statResult.ok ? statResult.stdout.trim() : '',
       diff: diffResult.ok ? diffResult.stdout : '',
       workingTreeChanges: status.length,
+    };
+  }
+
+  async getCommitReviewContext(sha: string): Promise<GitCommitReviewContext | undefined> {
+    const details = await this.getCommitDetails(sha);
+    if (details == null) return undefined;
+
+    // 合并提交按第一父提交评审，与提交详情的“更改的文件”口径一致；根提交与空树比较。
+    const parent = details.parents[0];
+    const [statResult, diffResult] = await Promise.all([
+      this._run(
+        parent
+          ? ['diff', '--stat', '--no-color', '--no-ext-diff', '-M', parent, sha]
+          : ['diff-tree', '--root', '--stat', '--no-commit-id', '-M', '--no-color', '--no-ext-diff', sha],
+        { allowFailure: true },
+      ),
+      this._run(
+        parent
+          ? ['diff', '--no-color', '--no-ext-diff', '--unified=3', '-M', parent, sha]
+          : ['diff-tree', '--root', '-p', '--no-commit-id', '-M', '--no-color', '--no-ext-diff', '--unified=3', sha],
+        { allowFailure: true, maxBuffer: 64 * 1024 * 1024, timeout: 30_000 },
+      ),
+    ]);
+
+    return {
+      sha: details.sha,
+      shortSha: details.shortSha,
+      subject: details.subject,
+      message: details.message,
+      author: details.author,
+      authorEmail: details.authorEmail,
+      authorDate: details.authorDate,
+      parents: details.parents,
+      files: details.files,
+      diffStat: statResult.ok ? statResult.stdout.trim() : '',
+      diff: diffResult.ok ? diffResult.stdout : '',
     };
   }
 
