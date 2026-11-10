@@ -3,6 +3,7 @@ const path = require('node:path');
 
 const endpoint = process.env.CDP_ENDPOINT || 'http://127.0.0.1:9333';
 const output = process.env.SCREENSHOT_OUTPUT || path.join(__dirname, '../../.tmp-screenshot.png');
+const webviewOutput = process.env.SCREENSHOT_WEBVIEW_OUTPUT;
 
 async function getTargets() {
   const response = await fetch(`${endpoint}/json/list`);
@@ -51,7 +52,7 @@ async function main() {
     const client = await connect(target.webSocketDebuggerUrl);
     await client.send('Runtime.enable');
     const result = await client.send('Runtime.evaluate', {
-      expression: 'JSON.stringify({ready: document.readyState, details: document.querySelector(".commit-app") != null, html: document.body.innerText.slice(0, 200)})',
+      expression: 'JSON.stringify({ready: document.readyState, commit: document.querySelector(".commit-app") != null, branch: document.querySelector(".branch-app") != null, html: document.body.innerText.slice(0, 200)})',
       returnByValue: true,
     });
     console.log('webview:', target.url, result.result?.value);
@@ -67,6 +68,31 @@ async function main() {
   const shot = await client.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
   fs.writeFileSync(output, Buffer.from(shot.data, 'base64'));
   console.log('screenshot saved to', output);
+
+  if (webviewOutput) {
+    const rect = await client.send('Runtime.evaluate', {
+      expression: `(() => {
+        const frames = [...document.querySelectorAll('iframe')]
+          .map(frame => ({ frame, rect: frame.getBoundingClientRect() }))
+          .filter(item => item.rect.width > 200 && item.rect.height > 200);
+        const target = frames.at(-1);
+        if (target == null) return null;
+        return { x: target.rect.x, y: target.rect.y, width: target.rect.width, height: target.rect.height };
+      })()`,
+      returnByValue: true,
+    });
+    const clip = rect.result?.value;
+    if (clip != null) {
+      const webviewShot = await client.send('Page.captureScreenshot', {
+        format: 'png',
+        fromSurface: true,
+        captureBeyondViewport: false,
+        clip: { ...clip, scale: 1 },
+      });
+      fs.writeFileSync(webviewOutput, Buffer.from(webviewShot.data, 'base64'));
+      console.log('webview screenshot saved to', webviewOutput);
+    }
+  }
 
   // 输出当前活动编辑器标题，便于确认截图页面
   const title = await client.send('Runtime.evaluate', {

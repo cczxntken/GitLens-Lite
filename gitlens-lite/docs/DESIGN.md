@@ -28,7 +28,7 @@ gitlens-lite/
 │   ├── annotations/
 │   │   ├── annotationsController.ts  # 行尾/追溯列/热力图/变更
 │   │   └── colors.ts                 # 十六进制插值
-│   ├── commands/index.ts         # 23 条命令
+│   ├── commands/index.ts         # 30 条命令
 │   ├── features/
 │   │   ├── statusBar.ts
 │   │   ├── hover.ts
@@ -46,7 +46,7 @@ gitlens-lite/
 │   │   ├── avatar.ts             # Gravatar 地址
 │   │   └── avatarService.ts      # 头像下载、PNG/SVG 缓存、首字母回退
 │   ├── views/                    # 9 个 TreeDataProvider
-│   └── webviews/                 # 提交详情、消息协议
+│   └── webviews/                 # 提交详情、分支详情、消息协议
 ├── media/                        # Webview CSS/JS、图标
 ├── test/unit/                    # 19 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
 ├── test/integration/             # @vscode/test-electron
@@ -64,12 +64,13 @@ activate()
  │   ├─ 非仓库目录向下扫描 2 层
  │   └─ 为 .git 建立 FileSystemWatcher（HEAD/index/refs/packed-refs）
  ├─ new ViewsController()            注册 9 个 TreeDataProvider
- ├─ new CommitDetailsController()    编辑器面板
+ ├─ new CommitDetailsController()    提交详情面板
+ ├─ new BranchDetailsController()    分支详情面板
  ├─ new AnnotationsController()      状态栏 + 编辑器装饰 + context key
  ├─ new GitCodeLensProvider()        languages.registerCodeLensProvider
  ├─ new BlameHoverProvider()         languages.registerHoverProvider
  ├─ new GitContentProvider()         注册 gitlens-lite: scheme
- ├─ registerCommands()               23 条命令
+ ├─ registerCommands()               30 条命令
  ├─ 事件接线：保存/切换编辑器/配置/仓库变化/工作区变化
  └─ 返回 GitLensLiteApi（供集成测试）
 ```
@@ -114,6 +115,7 @@ activate()
 - `parseDiffHunks`：`@@ -a,b +c,d @@`，区分 added/modified/deleted。
 - `parseNumstat` / `parseNameStatus`：`-z` 缓冲解析；重命名 `old\0new`；合并为文件列表。
 - `parseRawCommit`：`git cat-file commit` 头部 + 消息体。
+- `getBranchMetrics`：`rev-list --count` 取提交总数，`rev-list --left-right --count current...branch` 分别得到选中分支相对当前分支的领先/落后，`merge-base` 取共同祖先。
 - 远程 URL：scp/ssh/https → `{host, path, kind}`，按 GitHub/GitLab/Bitbucket/Azure/通用生成链接。
 - 格式化：`${author}` `${ago}` `${date}` `${message|50}` `${shortSha}` 等；中文/英文相对时间。
 
@@ -174,7 +176,7 @@ activate()
 
 - `repositories`：仓库根 → 工作区更改/最近提交分组。
 - `commits`：仓库（多根时）→ 当前分支分组 → 提交 → 文件。
-- `branches`：目录树或平铺；可显示远程分支。
+- `branches`：目录树或平铺；可显示远程分支。点击分支打开“分支详情”面板；当前分支、普通本地分支与远程分支使用不同 `contextValue`，驱动合并、变基、重置、重命名、删除等右键菜单。
 - `remotes`：远程 → 远程分支 → 提交。
 - `stashes` / `tags` / `contributors`：对应实体 → 文件/提交。
 - `fileHistory`：活动文件 → 提交 → 文件。
@@ -204,12 +206,22 @@ activate()
 - 载荷在 host 端完成格式化（日期、相对时间、头像、远程可用性），webview 只负责渲染与交互。
 - HTML/CSS 全部使用 VS Code 主题变量；CSP 允许扩展资源、https 图片与 inline style。
 
+### 7.2 分支详情
+
+- `BranchDetailsController` 单例面板；标题为 `分支名 · 当前分支/远程分支/分支`。
+- 载荷：分支类型与全名、上游跟踪、相对当前分支的领先/落后与共同祖先、最新提交、提交总数与提交列表（初始 40 条，可继续加载）。
+- 动作：切换、合并（默认/仅快进/禁止快进）、变基、重置（soft/mixed/hard）、重命名、删除、复制分支名/最新哈希、fetch、在浏览器打开；具体 Git 命令统一走 `commands`，确认、错误提示与刷新保持一致。
+- 删除或重命名成功后同步更新面板；分支被外部删除时显示错误状态。
+- 监听 `GitService.onDidChange`，面板可见时自动刷新；`retainContextWhenHidden=false`，隐藏后通过 ready 握手重新渲染。
+
 ## 8. 命令与安全
 
-- 23 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
+- 30 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
 - 命令参数可以是 `Uri`（资源管理器）、`GitViewNode`（视图右键）或普通对象（TreeItem.command / Webview）；`readArgs` 归一化并优先读取 `data`。
 - 写操作：
-  - `checkoutBranch` 先弹模态确认，再执行 `git checkout <name>`（参数数组）。
+  - `checkoutBranch` 先弹模态确认，再执行 `git checkout <name>`（参数数组）；远程分支通过 `checkout -b <local> --track <remote>` 创建本地跟踪分支。
+  - `mergeBranch` / `rebaseBranch` / `resetCurrent` 先选择模式并模态确认，再执行对应 Git 命令；合并/变基冲突时保留 Git 的中间状态并提示继续或取消方式。
+  - `renameBranch` 先用 `check-ref-format --branch` 校验名称；`deleteBranch` 先用 `-d`，未完全合并时再询问是否 `-D`。
   - `fetch` 使用带进度通知的 `git fetch --all --prune`。
   - 其余 pull/push/stash 通过集成终端执行，执行前确认。
 - 远程链接只生成并 `openExternal`，不访问令牌。
@@ -234,6 +246,7 @@ activate()
   - 注解开关命令；
   - `vscode.diff` 虚拟文档；
   - 提交详情面板打开；
+  - 分支详情面板打开（`feature · 分支`）；
   - 未跟踪文件、状态。
 - 可视化验证：通过 `--remote-debugging-port` + CDP 截图检查真实渲染，见 `docs/screenshots/`。
 
@@ -244,3 +257,4 @@ activate()
 - 行历史只解析 `git log -L` 的提交头，不展示每个历史版本的补丁。
 - 提交详情文件列表使用首父 diff；合并提交的文件列表可能为空。
 - 未实现 Webview 序列化恢复（VS Code 重启后面板不自动恢复）。
+- 分支详情只列出提交记录，不提供提交图或分支间文件 diff；远程分支不提供重命名/删除。

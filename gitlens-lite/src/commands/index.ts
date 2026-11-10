@@ -15,7 +15,13 @@ import type { AnnotationsController } from '../annotations/annotationsController
 import { Config } from '../config';
 import { Commands } from '../constants';
 import { formatRelativeDate, truncateText } from '../git/formats';
-import type { GitCommit, GitCommitDetails } from '../git/models';
+import type {
+  GitBranch,
+  GitCommit,
+  GitCommitDetails,
+  GitMergeMode,
+  GitResetMode,
+} from '../git/models';
 import { getWebRemote, type WebRemote } from '../git/remote';
 import { Logger } from '../log';
 import { GitContentProvider } from '../services/gitContentProvider';
@@ -23,6 +29,7 @@ import { GitService, type GitRepository } from '../services/gitService';
 import type { ViewsController } from '../views';
 import type { GitCodeLensProvider } from '../features/codeLens';
 import type { CommitDetailsController } from '../webviews/commitDetailsPanel';
+import type { BranchDetailsController } from '../webviews/branchDetailsPanel';
 
 interface CommandArgs {
   root?: string;
@@ -30,6 +37,7 @@ interface CommandArgs {
   path?: string;
   fsPath?: string;
   branch?: string;
+  fullName?: string;
   name?: string;
   line?: number;
 }
@@ -38,12 +46,17 @@ interface CommitQuickPick extends QuickPickItem {
   sha: string;
 }
 
+interface BranchQuickPick extends QuickPickItem {
+  fullName: string;
+}
+
 export interface CommandServices {
   extensionUri: Uri;
   annotations: AnnotationsController;
   views: ViewsController;
   codeLens: GitCodeLensProvider;
   commitDetails: CommitDetailsController;
+  branchDetails: BranchDetailsController;
 }
 
 function readArgs(value: unknown): CommandArgs {
@@ -54,7 +67,7 @@ function readArgs(value: unknown): CommandArgs {
   const data = (value as { data?: unknown }).data;
   const source = (data != null && typeof data === 'object' ? data : value) as Record<string, unknown>;
   const result: CommandArgs = {};
-  for (const key of ['root', 'sha', 'path', 'fsPath', 'branch', 'name'] as const) {
+  for (const key of ['root', 'sha', 'path', 'fsPath', 'branch', 'fullName', 'name'] as const) {
     const item = source[key];
     if (typeof item === 'string') result[key] = item;
   }
@@ -109,6 +122,12 @@ async function requireRepository(args: CommandArgs = {}): Promise<GitRepository 
   return repository;
 }
 
+function ensureTrusted(action: string): boolean {
+  if (workspace.isTrusted) return true;
+  void window.showWarningMessage(`GitLens Lite: 未受信任的工作区不允许${action}。`);
+  return false;
+}
+
 function commitQuickPick(commit: GitCommit): CommitQuickPick {
   const locale = Config.getLocale();
   const refs = commit.refs.map(ref => ref.name).join(' ');
@@ -133,6 +152,77 @@ async function pickCommit(_repository: GitRepository, commits: GitCommit[], plac
     matchOnDetail: true,
   });
   return picked != null ? bySha.get(picked.sha) : undefined;
+}
+
+function branchQuickPick(branch: GitBranch): BranchQuickPick {
+  const detail = [branch.sha.slice(0, 7)];
+  if (branch.upstream) detail.push(branch.upstream);
+  return {
+    label: branch.name,
+    description: branch.isCurrent ? '当前分支' : branch.isRemote ? '远程分支' : '本地分支',
+    detail: detail.join(' · '),
+    iconPath: new ThemeIcon(branch.isRemote ? 'cloud' : 'git-branch'),
+    fullName: branch.fullName,
+  };
+}
+
+interface BranchPickOptions {
+  excludeCurrent?: boolean;
+  localOnly?: boolean;
+}
+
+async function pickBranch(
+  branches: readonly GitBranch[],
+  placeHolder: string,
+  options: BranchPickOptions = {},
+): Promise<GitBranch | undefined> {
+  const candidates = branches.filter(
+    branch => (!options.localOnly || !branch.isRemote) && (!options.excludeCurrent || !branch.isCurrent),
+  );
+  if (candidates.length === 0) {
+    void window.showInformationMessage('GitLens Lite: 没有符合条件的分支。');
+    return undefined;
+  }
+
+  const byFullName = new Map(candidates.map(branch => [branch.fullName, branch]));
+  const picked = await window.showQuickPick(candidates.map(branchQuickPick), {
+    placeHolder,
+    matchOnDescription: true,
+    matchOnDetail: true,
+  });
+  return picked != null ? byFullName.get(picked.fullName) : undefined;
+}
+
+function findBranch(branches: readonly GitBranch[], args: CommandArgs): GitBranch | undefined {
+  if (args.fullName) return branches.find(branch => branch.fullName === args.fullName);
+  if (args.branch) return branches.find(branch => branch.name === args.branch);
+  return undefined;
+}
+
+async function chooseBranch(
+  repository: GitRepository,
+  args: CommandArgs,
+  placeHolder: string,
+  options: BranchPickOptions = {},
+): Promise<GitBranch | undefined> {
+  const branches = await repository.getBranches();
+  const found = findBranch(branches, args);
+  if (found != null) return found;
+  if (args.branch || args.fullName) {
+    void window.showWarningMessage('GitLens Lite: 找不到指定的分支。');
+    return undefined;
+  }
+  return pickBranch(branches, placeHolder, options);
+}
+
+function requireCurrentBranch(currentBranch: string | undefined): currentBranch is string {
+  if (currentBranch != null) return true;
+  void window.showWarningMessage('GitLens Lite: 当前处于分离 HEAD 状态，请先检出一个本地分支。');
+  return false;
+}
+
+function reportOperationFailure(prefix: string, message: string): void {
+  void window.showErrorMessage(`GitLens Lite: ${prefix}：${truncateText(message, 500)}`);
 }
 
 async function showCommit(repository: GitRepository, sha: string): Promise<void> {
@@ -256,14 +346,15 @@ export function registerCommands(dependencies: CommandServices): Disposable {
   services = dependencies;
   const disposables: Disposable[] = [];
 
-  const register = (command: string, handler: (...args: unknown[]) => Promise<void> | void): void => {
+  const register = (command: string, handler: (...args: unknown[]) => Promise<unknown> | unknown): void => {
     disposables.push(
       commands.registerCommand(command, async (...args: unknown[]) => {
         try {
-          await handler(...args);
+          return await handler(...args);
         } catch (error) {
           Logger.error(`命令 ${command}`, error);
           void window.showErrorMessage('GitLens Lite: 命令执行失败，请查看“GitLens Lite”输出日志。');
+          return undefined;
         }
       }),
     );
@@ -319,6 +410,16 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     const commits = await repository.getCommits(undefined, 50);
     const picked = await pickCommit(repository, commits, '选择提交以查看详情');
     if (picked != null) await showCommit(repository, picked.sha);
+  });
+
+  register(Commands.showBranchDetails, async arg => {
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return;
+    const branch = await chooseBranch(repository, args, '选择要查看的分支');
+    if (branch != null) {
+      await services.branchDetails.show(repository.root, branch.fullName);
+    }
   });
 
   register(Commands.showFileHistory, async arg => {
@@ -521,49 +622,292 @@ export function registerCommands(dependencies: CommandServices): Disposable {
   });
 
   register(Commands.checkoutBranch, async arg => {
-    if (!workspace.isTrusted) {
-      void window.showWarningMessage('GitLens Lite: 未受信任的工作区不允许切换分支。');
-      return;
-    }
+    if (!ensureTrusted('切换分支')) return;
     const args = readArgs(arg);
     const repository = await requireRepository(args);
     if (repository == null) return;
 
-    let branch = args.branch ?? args.name;
-    if (!branch) {
-      const branches = (await repository.getBranches()).filter(item => !item.isRemote);
-      const picked = await window.showQuickPick(
-        branches.map(item => ({
-          label: item.name,
-          description: item.isCurrent ? '当前分支' : item.upstream ?? '',
-          branch: item.name,
-        })),
-        { placeHolder: '选择要切换的分支' },
-      );
-      branch = picked?.branch;
+    const branch = await chooseBranch(repository, args, '选择要切换的分支');
+    if (branch == null) return;
+
+    let targetName = branch.name;
+    let createTracking = false;
+    if (branch.isRemote) {
+      const remoteName = branch.remote ?? branch.name.split('/')[0]!;
+      const localName = branch.name.slice(remoteName.length + 1);
+      if (!localName) {
+        void window.showWarningMessage('GitLens Lite: 无法从该远程引用推导出本地分支名。');
+        return;
+      }
+      const existing = (await repository.getBranches()).find(item => !item.isRemote && item.name === localName);
+      if (existing != null) {
+        targetName = existing.name;
+      } else {
+        targetName = localName;
+        createTracking = true;
+      }
     }
-    if (!branch) return;
 
     const current = await repository.getCurrentBranch();
-    if (current === branch) {
-      void window.showInformationMessage(`GitLens Lite: 已经在分支 ${branch} 上。`);
-      return;
+    if (current === targetName) {
+      void window.showInformationMessage(`GitLens Lite: 已经在分支 ${targetName} 上。`);
+      return targetName;
     }
 
+    const confirmLabel = createTracking ? '创建并切换' : '切换';
     const confirmed = await window.showWarningMessage(
-      `切换到分支 “${branch}”？工作区有未提交改动时 Git 可能会拒绝切换。`,
+      createTracking
+        ? `从远程分支 “${branch.name}” 创建本地分支 “${targetName}” 并切换？`
+        : `切换到分支 “${targetName}”？工作区有未提交改动时 Git 可能会拒绝切换。`,
       { modal: true },
-      '切换',
+      confirmLabel,
     );
-    if (confirmed !== '切换') return;
+    if (confirmed !== confirmLabel) return;
 
-    const result = await repository.checkoutBranch(branch);
+    const result = createTracking
+      ? await repository.checkoutTrackingBranch(targetName, branch.name)
+      : await repository.checkoutBranch(targetName);
     if (!result.ok) {
-      void window.showErrorMessage(`GitLens Lite: 切换分支失败：${result.message}`);
+      reportOperationFailure('切换分支失败', result.message);
       return;
     }
     refreshAll(services);
-    window.setStatusBarMessage(`已切换到分支 ${branch}`, 3000);
+    window.setStatusBarMessage(`已切换到分支 ${targetName}`, 3000);
+    return targetName;
+  });
+
+  register(Commands.mergeBranch, async arg => {
+    if (!ensureTrusted('合并分支')) return false;
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return false;
+
+    const current = await repository.getCurrentBranch();
+    if (!requireCurrentBranch(current)) return false;
+    const branch = await chooseBranch(repository, args, `选择要合并到 ${current} 的分支`, { excludeCurrent: true });
+    if (branch == null) return false;
+    if (branch.isCurrent) {
+      void window.showInformationMessage('GitLens Lite: 不能把当前分支合并到自身。');
+      return false;
+    }
+
+    const modes: Array<QuickPickItem & { mode: GitMergeMode }> = [
+      { label: '默认合并', description: 'git merge --no-edit', mode: 'default' },
+      { label: '仅快进', description: 'git merge --ff-only', mode: 'ff-only' },
+      { label: '禁止快进', description: 'git merge --no-ff', mode: 'no-ff' },
+    ];
+    const picked = await window.showQuickPick(modes, {
+      placeHolder: `将 “${branch.name}” 合并到 “${current}”`,
+    });
+    if (picked == null) return false;
+
+    const confirmed = await window.showWarningMessage(
+      `将 “${branch.name}” 合并到 “${current}”（${picked.label}）？`,
+      { modal: true },
+      '合并',
+    );
+    if (confirmed !== '合并') return false;
+
+    const result = await window.withProgress(
+      { location: ProgressLocation.Notification, title: `GitLens Lite: 正在合并 ${branch.name}…` },
+      async () => repository.mergeBranch(branch.name, picked.mode),
+    );
+    refreshAll(services);
+    if (!result.ok) {
+      reportOperationFailure('合并分支失败', result.message);
+      return false;
+    }
+    window.setStatusBarMessage(`已将 ${branch.name} 合并到 ${current}`, 3000);
+    return true;
+  });
+
+  register(Commands.rebaseBranch, async arg => {
+    if (!ensureTrusted('变基分支')) return false;
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return false;
+
+    const current = await repository.getCurrentBranch();
+    if (!requireCurrentBranch(current)) return false;
+    const branch = await chooseBranch(repository, args, `选择将 ${current} 变基到的目标分支`, { excludeCurrent: true });
+    if (branch == null) return false;
+    if (branch.isCurrent) {
+      void window.showInformationMessage('GitLens Lite: 不能把当前分支变基到自身。');
+      return false;
+    }
+
+    const confirmed = await window.showWarningMessage(
+      `将当前分支 “${current}” 变基到 “${branch.name}”？这会重写当前分支的提交历史。`,
+      { modal: true },
+      '变基',
+    );
+    if (confirmed !== '变基') return false;
+
+    const result = await window.withProgress(
+      { location: ProgressLocation.Notification, title: `GitLens Lite: 正在变基到 ${branch.name}…` },
+      async () => repository.rebaseOnto(branch.name),
+    );
+    refreshAll(services);
+    if (!result.ok) {
+      const message = /conflict/i.test(result.message)
+        ? `${result.message}\n解决冲突后执行 git rebase --continue，或执行 git rebase --abort 取消。`
+        : result.message;
+      reportOperationFailure('变基失败', message);
+      return false;
+    }
+    window.setStatusBarMessage(`已将 ${current} 变基到 ${branch.name}`, 3000);
+    return true;
+  });
+
+  register(Commands.resetBranch, async arg => {
+    if (!ensureTrusted('重置分支')) return false;
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return false;
+
+    const current = await repository.getCurrentBranch();
+    if (!requireCurrentBranch(current)) return false;
+    const branch = await chooseBranch(repository, args, `选择要将 ${current} 重置到的分支`, { excludeCurrent: true });
+    if (branch == null) return false;
+    if (branch.isCurrent) {
+      void window.showInformationMessage('GitLens Lite: 不能把当前分支重置到自身。');
+      return false;
+    }
+
+    const modes: Array<QuickPickItem & { mode: GitResetMode }> = [
+      { label: '软重置 (--soft)', description: '移动分支指针，保留索引与工作区', mode: 'soft' },
+      { label: '混合重置 (--mixed)', description: '重置索引，保留工作区文件', mode: 'mixed' },
+      { label: '硬重置 (--hard)', description: '丢弃索引与工作区中的所有未提交更改', mode: 'hard' },
+    ];
+    const picked = await window.showQuickPick(modes, {
+      placeHolder: `将 “${current}” 重置到 “${branch.name}”`,
+    });
+    if (picked == null) return false;
+
+    const confirmed = await window.showWarningMessage(
+      picked.mode === 'hard'
+        ? `将 “${current}” 硬重置到 “${branch.name}”？这会永久丢弃索引与工作区中的未提交更改。`
+        : `将 “${current}” 重置到 “${branch.name}”（${picked.label}）？`,
+      { modal: true },
+      '重置',
+    );
+    if (confirmed !== '重置') return false;
+
+    const result = await window.withProgress(
+      { location: ProgressLocation.Notification, title: `GitLens Lite: 正在重置 ${current}…` },
+      async () => repository.resetCurrent(branch.name, picked.mode),
+    );
+    refreshAll(services);
+    if (!result.ok) {
+      reportOperationFailure('重置分支失败', result.message);
+      return false;
+    }
+    window.setStatusBarMessage(`已将 ${current} 重置到 ${branch.name}`, 3000);
+    return true;
+  });
+
+  register(Commands.renameBranch, async arg => {
+    if (!ensureTrusted('重命名分支')) return;
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return;
+
+    const branch = await chooseBranch(repository, args, '选择要重命名的本地分支', { localOnly: true });
+    if (branch == null) return;
+    if (branch.isRemote) {
+      void window.showWarningMessage('GitLens Lite: 不能重命名远程分支。');
+      return;
+    }
+
+    const input = await window.showInputBox({
+      prompt: `重命名分支 “${branch.name}”`,
+      value: branch.name,
+      valueSelection: [0, branch.name.length],
+      validateInput: value => {
+        const name = value.trim();
+        if (!name) return '分支名不能为空';
+        if (name === branch.name) return '请输入新的分支名';
+        if (/\s/.test(name)) return '分支名不能包含空白字符';
+        return undefined;
+      },
+    });
+    if (input == null) return;
+
+    const newName = input.trim();
+    if (!newName || newName === branch.name) return;
+
+    const result = await repository.renameBranch(branch.name, newName);
+    if (!result.ok) {
+      reportOperationFailure('重命名分支失败', result.message);
+      return;
+    }
+    refreshAll(services);
+    window.setStatusBarMessage(`已将分支 ${branch.name} 重命名为 ${newName}`, 3000);
+    return `refs/heads/${newName}`;
+  });
+
+  register(Commands.deleteBranch, async arg => {
+    if (!ensureTrusted('删除分支')) return false;
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return false;
+
+    const branch = await chooseBranch(repository, args, '选择要删除的本地分支', {
+      localOnly: true,
+      excludeCurrent: true,
+    });
+    if (branch == null) return false;
+    if (branch.isRemote) {
+      void window.showWarningMessage('GitLens Lite: 不能删除远程分支。');
+      return false;
+    }
+    if (branch.isCurrent) {
+      void window.showInformationMessage('GitLens Lite: 不能删除当前分支。');
+      return false;
+    }
+
+    const confirmed = await window.showWarningMessage(
+      `删除本地分支 “${branch.name}”？未合并的提交会在后续被强制删除时丢失。`,
+      { modal: true },
+      '删除',
+    );
+    if (confirmed !== '删除') return false;
+
+    let result = await repository.deleteBranch(branch.name, false);
+    if (!result.ok && /not fully merged/i.test(result.message)) {
+      const forced = await window.showWarningMessage(
+        `分支 “${branch.name}” 尚未完全合并，强制删除会丢失其提交。`,
+        { modal: true },
+        '强制删除',
+      );
+      if (forced !== '强制删除') return false;
+      result = await repository.deleteBranch(branch.name, true);
+    }
+    if (!result.ok) {
+      reportOperationFailure('删除分支失败', result.message);
+      return false;
+    }
+    refreshAll(services);
+    window.setStatusBarMessage(`已删除分支 ${branch.name}`, 3000);
+    return true;
+  });
+
+  register(Commands.openBranchOnRemote, async arg => {
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return;
+    const branch = await chooseBranch(repository, args, '选择要打开的分支');
+    if (branch == null) return;
+
+    const remote = await remoteFor(repository);
+    if (remote == null) {
+      void window.showWarningMessage('GitLens Lite: 当前仓库没有可识别的远程地址。');
+      return;
+    }
+    const remoteName = branch.isRemote
+      ? branch.name.slice((branch.remote ?? branch.name.split('/')[0]!).length + 1)
+      : branch.name;
+    await openRemoteUrl(remote.branchUrl(remoteName));
   });
 
   register(Commands.copyBranchName, async arg => {

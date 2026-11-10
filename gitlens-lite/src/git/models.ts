@@ -62,6 +62,22 @@ export interface GitBranch {
   subject?: string;
 }
 
+export interface GitBranchMetrics {
+  totalCommits: number;
+  aheadOfCurrent: number;
+  behindOfCurrent: number;
+  mergeBase?: string;
+}
+
+export type GitMergeMode = 'default' | 'ff-only' | 'no-ff';
+
+export type GitResetMode = 'soft' | 'mixed' | 'hard';
+
+export interface GitOperationResult {
+  ok: boolean;
+  message: string;
+}
+
 export interface GitRemote {
   name: string;
   fetchUrl: string;

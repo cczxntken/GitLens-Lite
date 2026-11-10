@@ -1,0 +1,343 @@
+(function () {
+  const vscode = acquireVsCodeApi();
+  const app = document.getElementById('app');
+  let payload = null;
+  let settled = false;
+  let handshakeAttempts = 0;
+  const handshakeTimer = setInterval(() => {
+    if (settled) return;
+    handshakeAttempts += 1;
+    if (handshakeAttempts > 40) {
+      clearInterval(handshakeTimer);
+      return;
+    }
+    vscode.postMessage({ type: 'ready' });
+  }, 500);
+
+  function settle() {
+    if (settled) return;
+    settled = true;
+    clearInterval(handshakeTimer);
+  }
+
+  const icons = {
+    branch:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="3.5" r="1.7"/><circle cx="4.5" cy="12.5" r="1.7"/><circle cx="11.5" cy="6" r="1.7"/><path d="M4.5 5.2v5.6M6.2 5.7c1.7 0 3.6-.2 4.1-2.1"/></svg>',
+    checkout:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M9.5 2.5h2a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-2"/><path d="M7 5.2 9.8 8 7 10.8M9.5 8H3"/></svg>',
+    merge:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="11.5" cy="8" r="1.6"/><path d="M4.5 5.1v5.8M6.1 8h3.8"/></svg>',
+    rebase:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="3.5" cy="12.5" r="1.6"/><circle cx="12.5" cy="3.5" r="1.6"/><path d="M4.6 11.4 11.4 4.6"/><path d="M9.3 3.2h3.5v3.5"/></svg>',
+    reset:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M13 8a5 5 0 1 1-1.5-3.5"/><path d="M13 3v3.5H9.5"/></svg>',
+    edit:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="m3 13 1-3 6.5-6.5 2 2L6 12l-3 1Z"/><path d="m9.5 4.5 2 2"/></svg>',
+    trash:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.5 4.5h9M6 4.5V3h4v1.5M5 6.5v6M8 6.5v6M11 6.5v6M4.5 4.5l.5 9h6l.5-9"/></svg>',
+    copy:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>',
+    external:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M9 3h4v4M13 3 7.5 8.5"/><path d="M12 9.5V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2.5"/></svg>',
+    cloud:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4.5 12.5h7a2.5 2.5 0 0 0 .4-5 4 4 0 0 0-7.7 1A2 2 0 0 0 4.5 12.5Z"/><path d="M8 6.5v4M6.5 9l1.5 1.5L9.5 9"/></svg>',
+    refresh:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M13 8a5 5 0 1 1-1.5-3.5"/><path d="M13 3v3.5H9.5"/></svg>',
+    commit:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/></svg>',
+  };
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, character => {
+      switch (character) {
+        case '&':
+          return '&amp;';
+        case '<':
+          return '&lt;';
+        case '>':
+          return '&gt;';
+        case '"':
+          return '&quot;';
+        default:
+          return '&#39;';
+      }
+    });
+  }
+
+  function icon(name) {
+    return icons[name] || '';
+  }
+
+  function avatarHtml(avatar, initials, size) {
+    const image = avatar ? `<img src="${escapeHtml(avatar)}" alt="" loading="lazy" />` : '';
+    return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size / 3)}px" aria-hidden="true">${image}${escapeHtml(initials)}</span>`;
+  }
+
+  function refsHtml(refs, limit) {
+    if (!refs || refs.length === 0) return '';
+    const labels = { head: 'HEAD', branch: '分支', remote: '远程', tag: '标签', other: '引用' };
+    const visible = limit == null ? refs : refs.slice(0, limit);
+    const extra = limit != null && refs.length > limit ? `<span class="ref-more">+${refs.length - limit}</span>` : '';
+    const pills = visible
+      .map(ref =>
+        ref.type === 'head'
+          ? '<span class="ref-pill head" title="HEAD"><span class="ref-kind">HEAD</span></span>'
+          : `<span class="ref-pill ${escapeHtml(ref.type)}" title="${escapeHtml(ref.name)}"><span class="ref-kind">${labels[ref.type] || '引用'}</span>${escapeHtml(ref.name)}</span>`,
+      )
+      .join('');
+    return pills + extra;
+  }
+
+  function trackingText(data) {
+    if (!data.tracking.hasUpstream) return '未设置上游分支';
+    const arrow = data.tracking.ahead > 0 ? `↑${data.tracking.ahead}` : data.tracking.behind > 0 ? `↓${data.tracking.behind}` : '已同步';
+    return `${data.upstream} · ${arrow}`;
+  }
+
+  function commitRow(commit) {
+    const refs = refsHtml(commit.refs, 2);
+    const merge = commit.isMerge ? '<span class="merge-tag">合并</span>' : '';
+    return `<div class="commit-row" role="button" tabindex="0" data-sha="${escapeHtml(commit.sha)}" title="${escapeHtml(`查看提交 ${commit.shortSha}`)}">
+      <span class="commit-avatar">${avatarHtml(commit.authorAvatar, commit.authorInitials, 28)}</span>
+      <div class="commit-main">
+        <div class="commit-subject">${escapeHtml(commit.subject)}</div>
+        <div class="commit-meta">
+          <span class="commit-author">${escapeHtml(commit.author)}</span>
+          <span class="dot">·</span><span>${escapeHtml(commit.relative)}</span>
+          <span class="dot">·</span><span class="mono">${escapeHtml(commit.shortSha)}</span>
+          ${merge}
+        </div>
+      </div>
+      <div class="commit-refs">${refs}</div>
+    </div>`;
+  }
+
+  function summaryHtml(data) {
+    const currentText = data.isCurrent
+      ? '当前分支'
+      : data.current.exists
+        ? `领先 ${data.current.ahead} · 落后 ${data.current.behind}`
+        : 'HEAD 分离';
+    const currentSub = data.isCurrent
+      ? '正在此分支上工作'
+      : data.current.exists
+        ? `当前：${data.current.name}${data.current.mergeBase ? ` · 共同祖先 ${data.current.mergeBase}` : ''}`
+        : '当前没有检出本地分支';
+
+    return `<section class="branch-summary">
+      <div class="summary-card tip-card">
+        <div class="summary-label">最新提交</div>
+        <div class="tip-subject">${escapeHtml(data.tip.subject)}</div>
+        <div class="tip-meta">
+          ${avatarHtml(data.tip.authorAvatar, data.tip.authorInitials, 22)}
+          <span>${escapeHtml(data.tip.author || '未知作者')}</span>
+          <span class="dot">·</span><span>${escapeHtml(data.tip.relative)}</span>
+          <span class="dot">·</span><span class="mono">${escapeHtml(data.shortSha)}</span>
+        </div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">跟踪远程</div>
+        <div class="summary-value">${escapeHtml(data.upstream || '—')}</div>
+        <div class="summary-sub">${escapeHtml(trackingText(data))}</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">相对当前分支</div>
+        <div class="summary-value">${escapeHtml(currentText)}</div>
+        <div class="summary-sub">${escapeHtml(currentSub)}</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">提交总数</div>
+        <div class="summary-value">${escapeHtml(String(data.totalCommits))}</div>
+        <div class="summary-sub">已加载 ${escapeHtml(String(data.loadedCommits))} 条</div>
+      </div>
+    </section>`;
+  }
+
+  function actionsHtml(data) {
+    const canCompare = data.current.exists && !data.isCurrent;
+    const parts = [];
+    if (!data.isCurrent) {
+      parts.push(`<button class="gl-btn primary" data-action="checkout">${icon('checkout')}切换到此分支</button>`);
+    }
+    if (canCompare) {
+      parts.push(`<button class="gl-btn" data-action="merge">${icon('merge')}合并到当前分支</button>`);
+      parts.push(`<button class="gl-btn" data-action="rebase">${icon('rebase')}变基当前分支</button>`);
+      parts.push(`<button class="gl-btn danger" data-action="reset">${icon('reset')}重置当前分支…</button>`);
+    }
+    if (data.isCurrent && data.hasRemote) {
+      parts.push(`<button class="gl-btn primary" data-action="fetch">${icon('cloud')}获取远程更新</button>`);
+    }
+    if (!data.isRemote) {
+      parts.push(`<button class="gl-btn" data-action="rename">${icon('edit')}重命名…</button>`);
+      if (!data.isCurrent) {
+        parts.push(`<button class="gl-btn danger" data-action="delete">${icon('trash')}删除…</button>`);
+      }
+    }
+    parts.push(`<button class="gl-btn" data-action="copyName">${icon('copy')}复制分支名</button>`);
+    parts.push(`<button class="gl-btn" data-action="copySha">${icon('copy')}复制哈希</button>`);
+    if (data.hasRemote) {
+      parts.push(`<button class="gl-btn" data-action="openRemote">${icon('external')}在浏览器打开</button>`);
+    }
+    return parts.join('');
+  }
+
+  function render(data) {
+    const previousName = payload?.name;
+    const scrollY = window.scrollY;
+    settle();
+    payload = data;
+    document.body.dataset.placement = data.placement || 'panel';
+
+    const detached = data.current.exists
+      ? ''
+      : '<div class="branch-notice">当前处于分离 HEAD 状态，合并、变基与重置需要先检出一个本地分支。</div>';
+    const badges = [
+      data.isCurrent ? '<span class="branch-badge current">当前分支</span>' : '',
+      data.isRemote ? '<span class="branch-badge remote">远程分支</span>' : '<span class="branch-badge local">本地分支</span>',
+      data.remoteName ? `<span class="branch-badge muted">远程 ${escapeHtml(data.remoteName)}</span>` : '',
+      `<span class="branch-badge mono">${escapeHtml(data.shortSha)}</span>`,
+    ]
+      .filter(Boolean)
+      .join('');
+    const commits = data.commits.length
+      ? data.commits.map(commitRow).join('')
+      : '<div class="empty-commits">该分支还没有提交。</div>';
+    const more = data.hasMore
+      ? `<div class="load-more"><button class="gl-btn" data-action="loadMore">加载更多提交（${escapeHtml(String(data.loadedCommits))} / ${escapeHtml(String(data.totalCommits))}）</button></div>`
+      : '';
+    const branchSub = data.isCurrent
+      ? '当前工作分支'
+      : data.tracking.hasUpstream
+        ? `跟踪 ${data.upstream}`
+        : '本地分支未设置上游';
+
+    app.className = '';
+    app.innerHTML = `<div class="branch-app">
+      <header class="branch-head">
+        <p class="eyebrow">GitLens Lite · 分支详情</p>
+        <div class="title-row">
+          <h1><span class="branch-icon">${icon('branch')}</span><span class="branch-name">${escapeHtml(data.name)}</span></h1>
+          <div class="head-actions">
+            <button class="gl-icon-btn" data-action="refresh" title="刷新" aria-label="刷新">${icon('refresh')}</button>
+          </div>
+        </div>
+        <div class="branch-badges">${badges}</div>
+        <div class="branch-sub">
+          <span>${escapeHtml(branchSub)}</span>
+          <span class="dot">·</span>
+          <span class="mono">${escapeHtml(data.fullName)}</span>
+        </div>
+        ${detached}
+        <div class="actions">${actionsHtml(data)}</div>
+      </header>
+      ${summaryHtml(data)}
+      <section class="commit-history">
+        <div class="section-head">
+          <h2>提交记录</h2>
+          <span class="count">已显示 ${escapeHtml(String(data.loadedCommits))} / ${escapeHtml(String(data.totalCommits))}</span>
+        </div>
+        <div class="commit-list">${commits}</div>
+        ${more}
+      </section>
+      <section class="branch-meta">
+        <div class="meta-grid">
+          <div class="meta-item">
+            <div class="label">分支全名</div>
+            <div class="value mono">${escapeHtml(data.fullName)}</div>
+          </div>
+          <div class="meta-item">
+            <div class="label">仓库</div>
+            <div class="value">${escapeHtml(data.repoName)}</div>
+          </div>
+          <div class="meta-item">
+            <div class="label">最新提交时间</div>
+            <div class="value">${escapeHtml(data.tip.dateText || '未知')}</div>
+          </div>
+          <div class="meta-item">
+            <div class="label">上游分支</div>
+            <div class="value">${escapeHtml(data.upstream || '未设置')}</div>
+          </div>
+        </div>
+      </section>
+    </div>`;
+
+    if (previousName === data.name) {
+      window.requestAnimationFrame(() => window.scrollTo(0, scrollY));
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }
+
+  function renderError(message) {
+    settle();
+    app.className = 'graph-empty';
+    app.innerHTML = `<div class="empty-state">
+      <span class="empty-icon">${icon('branch')}</span>
+      <h2>无法加载分支</h2>
+      <p>${escapeHtml(message || '请确认分支仍然存在。')}</p>
+      <button class="gl-btn" data-action="refresh">${icon('refresh')}重试</button>
+    </div>`;
+  }
+
+  function flash(button) {
+    if (!button) return;
+    const original = button.innerHTML;
+    button.innerHTML = '已复制';
+    button.disabled = true;
+    setTimeout(() => {
+      button.innerHTML = original;
+      button.disabled = false;
+    }, 1200);
+  }
+
+  app.addEventListener('click', event => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target == null) return;
+
+    const actionElement = target.closest('[data-action]');
+    if (actionElement != null) {
+      const action = actionElement.getAttribute('data-action');
+      if (action === 'copyName' || action === 'copySha') flash(actionElement);
+      if (action != null) vscode.postMessage({ type: 'action', action });
+      return;
+    }
+
+    const row = target.closest('[data-sha]');
+    if (row != null) {
+      vscode.postMessage({ type: 'action', action: 'openCommit', sha: row.getAttribute('data-sha') });
+    }
+  });
+
+  app.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const row = event.target instanceof Element ? event.target.closest('[data-sha]') : null;
+    if (row == null) return;
+    event.preventDefault();
+    vscode.postMessage({ type: 'action', action: 'openCommit', sha: row.getAttribute('data-sha') });
+  });
+
+  document.addEventListener(
+    'error',
+    event => {
+      const target = event.target;
+      if (target instanceof HTMLImageElement) {
+        target.style.display = 'none';
+      }
+    },
+    true,
+  );
+
+  window.addEventListener('message', event => {
+    const message = event.data;
+    if (message == null) return;
+    if (message.type === 'render') {
+      render(message.payload);
+    } else if (message.type === 'error') {
+      renderError(message.message);
+    } else if (message.type === 'ping') {
+      vscode.postMessage({ type: 'ready' });
+    }
+  });
+
+  vscode.postMessage({ type: 'ready' });
+})();

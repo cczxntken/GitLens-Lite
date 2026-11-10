@@ -107,16 +107,34 @@ export function branchItem(repository: GitRepository, branch: GitBranch): GitVie
   if (branch.behind > 0) tracking.push(`↓${branch.behind}`);
   if (branch.upstream && !branch.isCurrent) tracking.push(`跟踪 ${branch.upstream}`);
   item.description = tracking.join(' · ');
-  item.tooltip = new MarkdownString(
-    `**${branch.name}**\n\n${branch.sha ? `\`${branch.sha.slice(0, 7)}\`\n\n` : ''}${branch.subject ?? ''}`,
-    true,
+
+  const tooltip = new MarkdownString(undefined, true);
+  tooltip.supportThemeIcons = true;
+  tooltip.appendMarkdown(`**${branch.name}**${branch.isCurrent ? '（当前分支）' : ''}\n\n`);
+  tooltip.appendMarkdown(
+    `\`${branch.sha.slice(0, 7)}\`${branch.date ? ` · ${formatRelativeDate(branch.date, 'zh-cn')}` : ''}\n\n`,
   );
-  item.iconPath = new ThemeIcon(branch.isCurrent ? 'git-branch' : 'git-branch');
-  item.contextValue = branch.isRemote ? ViewItemContext.remoteBranch : ViewItemContext.branch;
+  if (branch.upstream) {
+    tooltip.appendMarkdown(
+      `跟踪 \`${branch.upstream}\`${branch.ahead > 0 || branch.behind > 0 ? ` · ↑${branch.ahead} ↓${branch.behind}` : ''}\n\n`,
+    );
+  }
+  if (branch.subject) {
+    tooltip.appendMarkdown(`${truncateText(branch.subject, 120)}\n\n`);
+  }
+  tooltip.appendMarkdown(`[查看分支详情](command:${Commands.showBranchDetails}?${encodeURIComponent(JSON.stringify({ root: repository.root, branch: branch.name, fullName: branch.fullName }))})`);
+  item.tooltip = tooltip;
+
+  item.iconPath = new ThemeIcon('git-branch');
+  item.contextValue = branch.isRemote
+    ? ViewItemContext.remoteBranch
+    : branch.isCurrent
+      ? ViewItemContext.currentBranch
+      : ViewItemContext.branch;
   item.command = {
-    command: Commands.showCommitDetails,
-    title: '显示分支最新提交',
-    arguments: [{ root: repository.root, branch: branch.name }],
+    command: Commands.showBranchDetails,
+    title: '显示分支详情',
+    arguments: [{ root: repository.root, branch: branch.name, fullName: branch.fullName }],
   };
 
   return createNode(
@@ -126,7 +144,7 @@ export function branchItem(repository: GitRepository, branch: GitBranch): GitVie
       const commits = await repository.getCommits(branch.name, 25);
       return commitItems(repository, commits);
     },
-    { root: repository.root, branch: branch.name, isRemote: branch.isRemote },
+    { root: repository.root, branch: branch.name, fullName: branch.fullName, sha: branch.sha, isCurrent: branch.isCurrent },
   );
 }
 

@@ -20,6 +20,7 @@ import { AvatarService } from './services/avatarService';
 import { ViewsController } from './views';
 import { HistoryTarget } from './views/historyTarget';
 import { CommitDetailsController } from './webviews/commitDetailsPanel';
+import { BranchDetailsController } from './webviews/branchDetailsPanel';
 
 export interface GitLensLiteRepositoryInfo {
   root: string;
@@ -64,6 +65,7 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
 
   const views = new ViewsController();
   const commitDetails = new CommitDetailsController(context.extensionUri);
+  const branchDetails = new BranchDetailsController(context.extensionUri);
   const annotations = new AnnotationsController();
   const codeLens = new GitCodeLensProvider();
   const hover = new BlameHoverProvider();
@@ -74,6 +76,7 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
     views,
     codeLens,
     commitDetails,
+    branchDetails,
   });
 
   const codeLensRegistration = languages.registerCodeLensProvider({ scheme: 'file' }, codeLens);
@@ -113,6 +116,7 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
   disposables = [
     views,
     commitDetails,
+    branchDetails,
     annotations,
     codeLens,
     hover,

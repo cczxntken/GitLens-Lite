@@ -1,0 +1,394 @@
+.branch-app {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 28px 36px 64px;
+}
+
+.branch-head {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--gl-border);
+}
+
+.title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 6px;
+}
+
+.title-row h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.branch-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--gl-radius-sm);
+  background: var(--gl-subtle-bg);
+  color: var(--vscode-charts-blue, #58a6ff);
+}
+
+.branch-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.branch-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.head-actions {
+  display: flex;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.branch-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.branch-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--gl-subtle-border);
+  border-radius: 999px;
+  color: var(--gl-muted);
+  background: var(--gl-subtle-bg);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.branch-badge.current {
+  color: var(--gl-added);
+  border-color: color-mix(in srgb, var(--gl-added) 45%, transparent);
+  background: color-mix(in srgb, var(--gl-added) 12%, transparent);
+}
+
+.branch-badge.remote {
+  color: var(--vscode-charts-purple, #a371f7);
+  border-color: color-mix(in srgb, var(--vscode-charts-purple, #a371f7) 45%, transparent);
+  background: color-mix(in srgb, var(--vscode-charts-purple, #a371f7) 12%, transparent);
+}
+
+.branch-badge.local {
+  color: var(--vscode-charts-blue, #58a6ff);
+  border-color: color-mix(in srgb, var(--vscode-charts-blue, #58a6ff) 45%, transparent);
+  background: color-mix(in srgb, var(--vscode-charts-blue, #58a6ff) 12%, transparent);
+}
+
+.branch-badge.mono {
+  font-family: var(--gl-mono);
+  font-weight: 500;
+}
+
+.branch-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--gl-muted);
+  font-size: 11.5px;
+}
+
+.branch-sub .mono {
+  font-size: 11px;
+}
+
+.branch-notice {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--gl-modified) 35%, transparent);
+  border-left-width: 2px;
+  border-radius: var(--gl-radius-sm);
+  background: color-mix(in srgb, var(--gl-modified) 9%, transparent);
+  color: var(--gl-muted);
+  font-size: 11.5px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.gl-btn.danger {
+  color: var(--gl-deleted);
+  border-color: color-mix(in srgb, var(--gl-deleted) 30%, transparent);
+}
+
+.gl-btn.danger:hover {
+  background: color-mix(in srgb, var(--gl-deleted) 12%, transparent);
+}
+
+.branch-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.summary-card {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--gl-subtle-border);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-subtle-bg);
+}
+
+.summary-label {
+  margin-bottom: 6px;
+  color: var(--gl-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.summary-value {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.summary-sub {
+  margin-top: 3px;
+  color: var(--gl-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.tip-card {
+  grid-column: 1 / -1;
+}
+
+.tip-subject {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.tip-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  color: var(--gl-muted);
+  font-size: 11px;
+}
+
+.commit-history {
+  margin-top: 26px;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.section-head .count {
+  color: var(--gl-muted);
+  font-size: 11px;
+}
+
+.commit-list {
+  border: 1px solid var(--gl-subtle-border);
+  border-radius: var(--gl-radius-md);
+  overflow: hidden;
+}
+
+.commit-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--gl-subtle-border);
+  cursor: pointer;
+}
+
+.commit-row:first-child {
+  border-top: none;
+}
+
+.commit-row:hover {
+  background: var(--gl-hover);
+}
+
+.commit-row:focus-visible {
+  outline: 1px solid var(--gl-focus);
+  outline-offset: -1px;
+}
+
+.commit-avatar .avatar {
+  width: 28px;
+  height: 28px;
+}
+
+.commit-main {
+  min-width: 0;
+}
+
+.commit-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.commit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  color: var(--gl-muted);
+  font-size: 10.5px;
+}
+
+.commit-meta .mono {
+  font-size: 10px;
+}
+
+.commit-author {
+  color: var(--vscode-editor-foreground);
+  opacity: 0.8;
+}
+
+.dot {
+  opacity: 0.5;
+}
+
+.merge-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: var(--gl-radius-xs);
+  background: var(--gl-subtle-bg-strong);
+  color: var(--gl-muted);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.commit-refs {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 300px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ref-more {
+  color: var(--gl-muted);
+  font-family: var(--gl-mono);
+  font-size: 10px;
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 0;
+}
+
+.empty-commits {
+  padding: 22px 14px;
+  color: var(--gl-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.branch-meta {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--gl-border);
+}
+
+.meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 18px;
+}
+
+.meta-item .label {
+  margin-bottom: 3px;
+  color: var(--gl-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.meta-item .value {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .branch-app {
+    padding: 20px 18px 48px;
+  }
+
+  .title-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .branch-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tip-card {
+    grid-column: auto;
+  }
+
+  .commit-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .commit-refs {
+    display: none;
+  }
+}

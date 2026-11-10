@@ -4,13 +4,17 @@ import { EventEmitter, RelativePattern, Uri, window, workspace, type Disposable 
 import type {
   GitBlame,
   GitBranch,
+  GitBranchMetrics,
   GitChangeHunk,
   GitCommit,
   GitCommitDetails,
   GitCommitFile,
   GitContributor,
+  GitMergeMode,
+  GitOperationResult,
   GitRemote,
   GitRepositoryInfo,
+  GitResetMode,
   GitStash,
   GitStatusFile,
   GitTag,
@@ -166,6 +170,38 @@ export class GitRepository {
       ]);
       if (!result.ok) return [];
       return parseBranches(result.stdout, currentBranch, remoteNames);
+    });
+  }
+
+  async getBranchMetrics(ref: string, currentBranch?: string): Promise<GitBranchMetrics> {
+    const key = `branchMetrics:${ref}:${currentBranch ?? ''}`;
+    return this._cache.get(key, CacheTtl, async () => {
+      const compareRef = currentBranch != null && currentBranch !== ref ? `${currentBranch}...${ref}` : undefined;
+      const [totalResult, compareResult, baseResult] = await Promise.all([
+        this._run(['rev-list', '--count', ref], { allowFailure: true }),
+        compareRef != null
+          ? this._run(['rev-list', '--left-right', '--count', compareRef], { allowFailure: true })
+          : undefined,
+        compareRef != null
+          ? this._run(['merge-base', currentBranch!, ref], { allowFailure: true })
+          : undefined,
+      ]);
+
+      // current...branch 的左值属于当前分支（落后），右值属于目标分支（领先）。
+      let aheadOfCurrent = 0;
+      let behindOfCurrent = 0;
+      if (compareResult?.ok) {
+        const [left, right] = compareResult.stdout.trim().split(/\s+/).map(Number);
+        behindOfCurrent = Number.isFinite(left) ? left! : 0;
+        aheadOfCurrent = Number.isFinite(right) ? right! : 0;
+      }
+
+      return {
+        totalCommits: totalResult.ok ? Number(totalResult.stdout.trim()) || 0 : 0,
+        aheadOfCurrent,
+        behindOfCurrent,
+        mergeBase: baseResult?.ok ? baseResult.stdout.trim() || undefined : undefined,
+      };
     });
   }
 
@@ -406,18 +442,74 @@ export class GitRepository {
     });
   }
 
-  async checkoutBranch(name: string): Promise<{ ok: boolean; message: string }> {
-    const result = await this._run(['checkout', name], { allowFailure: true, timeout: 60_000 });
+  async checkoutBranch(name: string): Promise<GitOperationResult> {
+    return this._runBranchOperation('checkoutBranch', ['checkout', name], '切换分支失败');
+  }
+
+  async checkoutTrackingBranch(localName: string, remoteRef: string): Promise<GitOperationResult> {
+    return this._runBranchOperation(
+      'checkoutTrackingBranch',
+      ['checkout', '-b', localName, '--track', remoteRef],
+      '创建并切换到跟踪分支失败',
+    );
+  }
+
+  async mergeBranch(ref: string, mode: GitMergeMode): Promise<GitOperationResult> {
+    const args = ['merge', '--no-edit'];
+    if (mode === 'ff-only') args.push('--ff-only');
+    if (mode === 'no-ff') args.push('--no-ff');
+    args.push(ref);
+    return this._runBranchOperation('mergeBranch', args, '合并分支失败');
+  }
+
+  async rebaseOnto(ref: string): Promise<GitOperationResult> {
+    return this._runBranchOperation('rebaseOnto', ['rebase', ref], '变基失败', 120_000);
+  }
+
+  async resetCurrent(ref: string, mode: GitResetMode): Promise<GitOperationResult> {
+    return this._runBranchOperation('resetCurrent', ['reset', `--${mode}`, ref], '重置分支失败');
+  }
+
+  async renameBranch(oldName: string, newName: string): Promise<GitOperationResult> {
+    const check = await this._run(['check-ref-format', '--branch', newName], { allowFailure: true });
+    if (!check.ok) {
+      return { ok: false, message: check.stderr.trim() || '分支名不合法' };
+    }
+
+    const result = await this._run(['branch', '-m', oldName, newName], { allowFailure: true });
     if (!result.ok) {
-      const message = result.stderr.trim() || '切换分支失败';
-      Logger.error('GitRepository.checkoutBranch', `${this.root} -> ${name}: ${message}`);
-      return { ok: false, message };
+      Logger.error('GitRepository.renameBranch', `${this.root} ${oldName} -> ${newName}: ${result.stderr.trim()}`);
+      return { ok: false, message: result.stderr.trim() || '重命名分支失败' };
     }
     this.invalidate();
     return { ok: true, message: '' };
   }
 
-  async fetch(): Promise<{ ok: boolean; message: string }> {
+  async deleteBranch(name: string, force: boolean): Promise<GitOperationResult> {
+    const result = await this._run(['branch', force ? '-D' : '-d', name], { allowFailure: true });
+    if (!result.ok) {
+      return { ok: false, message: result.stderr.trim() || '删除分支失败' };
+    }
+    this.invalidate();
+    return { ok: true, message: '' };
+  }
+
+  private async _runBranchOperation(
+    scope: string,
+    args: string[],
+    failureMessage: string,
+    timeout = 60_000,
+  ): Promise<GitOperationResult> {
+    const result = await this._run(args, { allowFailure: true, timeout });
+    // 合并/变基冲突等失败也会改变仓库状态（如 MERGE_HEAD），所以无论成败都清空缓存。
+    this.invalidate();
+    if (result.ok) return { ok: true, message: result.stdout.trim() };
+    const message = result.stderr.trim() || result.stdout.trim() || failureMessage;
+    Logger.error(`GitRepository.${scope}`, `${this.root}: ${message}`);
+    return { ok: false, message };
+  }
+
+  async fetch(): Promise<GitOperationResult> {
     const result = await this._run(['fetch', '--all', '--prune'], { allowFailure: true, timeout: 120_000 });
     if (!result.ok) {
       const message = result.stderr.trim() || '获取远程更新失败';

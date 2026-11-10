@@ -1,7 +1,8 @@
 import { Config } from '../config';
 import { ConfigKeys } from '../constants';
 import { authorInitials, formatDateTime, formatRelativeDate } from '../git/formats';
-import type { GitCommitDetails, GitRef } from '../git/models';
+import type { GitBranch, GitBranchMetrics, GitCommit, GitCommitDetails, GitRef } from '../git/models';
+import { shortSha } from '../git/parsers';
 import { getWebRemote } from '../git/remote';
 import type { GitRepository } from '../services/gitService';
 import { getAvatarUrl } from '../services/avatar';
@@ -86,6 +87,137 @@ export async function createCommitDetailsPayload(
       deletions: file.deletions,
       binary: file.binary,
     })),
+  };
+}
+
+export interface BranchCommitPayload {
+  sha: string;
+  shortSha: string;
+  subject: string;
+  author: string;
+  authorInitials: string;
+  authorAvatar?: string;
+  relative: string;
+  refs: Array<{ type: GitRef['type']; name: string }>;
+  isMerge: boolean;
+}
+
+export interface BranchDetailsPayload {
+  placement: 'panel';
+  root: string;
+  repoName: string;
+  name: string;
+  fullName: string;
+  isRemote: boolean;
+  isCurrent: boolean;
+  remoteName?: string;
+  upstream?: string;
+  sha: string;
+  shortSha: string;
+  totalCommits: number;
+  loadedCommits: number;
+  hasMore: boolean;
+  hasRemote: boolean;
+  tracking: {
+    hasUpstream: boolean;
+    ahead: number;
+    behind: number;
+  };
+  current: {
+    exists: boolean;
+    name?: string;
+    ahead: number;
+    behind: number;
+    mergeBase?: string;
+  };
+  tip: {
+    subject: string;
+    author: string;
+    authorInitials: string;
+    authorAvatar?: string;
+    dateText: string;
+    relative: string;
+  };
+  commits: BranchCommitPayload[];
+}
+
+function commitAvatar(commit: GitCommit): string | undefined {
+  return avatarsEnabled() && commit.authorEmail ? getAvatarUrl(commit.authorEmail, 60) : undefined;
+}
+
+function branchCommitPayload(commit: GitCommit, locale: string): BranchCommitPayload {
+  return {
+    sha: commit.sha,
+    shortSha: commit.shortSha,
+    subject: commit.subject,
+    author: commit.author,
+    authorInitials: authorInitials(commit.author),
+    authorAvatar: commitAvatar(commit),
+    relative: formatRelativeDate(commit.authorDate, locale),
+    refs: commit.refs.map(ref => ({ type: ref.type, name: ref.name })),
+    isMerge: commit.parents.length > 1,
+  };
+}
+
+export async function createBranchDetailsPayload(
+  repository: GitRepository,
+  branch: GitBranch,
+  currentBranch: string | undefined,
+  commits: readonly GitCommit[],
+  metrics: GitBranchMetrics,
+  locale: string,
+): Promise<BranchDetailsPayload> {
+  const remoteUrls = await repository.getRemoteUrls();
+  const hasRemote = getWebRemote(remoteUrls) != null;
+  const tipCommit = commits[0];
+  const tip = tipCommit
+    ? {
+        subject: tipCommit.subject,
+        author: tipCommit.author,
+        authorInitials: authorInitials(tipCommit.author),
+        authorAvatar: commitAvatar(tipCommit),
+        dateText: formatDateTime(tipCommit.authorDate, locale),
+        relative: formatRelativeDate(tipCommit.authorDate, locale),
+      }
+    : {
+        subject: branch.subject ?? '(无提交信息)',
+        author: '',
+        authorInitials: '?',
+        authorAvatar: undefined,
+        dateText: branch.date ? formatDateTime(branch.date, locale) : '',
+        relative: branch.date ? formatRelativeDate(branch.date, locale) : '',
+      };
+
+  return {
+    placement: 'panel',
+    root: repository.root,
+    repoName: repository.name,
+    name: branch.name,
+    fullName: branch.fullName,
+    isRemote: branch.isRemote,
+    isCurrent: branch.isCurrent,
+    remoteName: branch.remote,
+    upstream: branch.upstream,
+    sha: branch.sha,
+    shortSha: shortSha(branch.sha),
+    totalCommits: metrics.totalCommits,
+    loadedCommits: commits.length,
+    hasMore: metrics.totalCommits > commits.length,
+    hasRemote,
+    tracking: {
+      hasUpstream: branch.upstream != null,
+      ahead: branch.ahead,
+      behind: branch.behind,
+    },
+    current: {
+      exists: currentBranch != null,
+      name: currentBranch,
+      ahead: metrics.aheadOfCurrent,
+      behind: metrics.behindOfCurrent,
+      mergeBase: metrics.mergeBase ? shortSha(metrics.mergeBase) : undefined,
+    },
+    tip,
+    commits: commits.map(commit => branchCommitPayload(commit, locale)),
   };
 }
 

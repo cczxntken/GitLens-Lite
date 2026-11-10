@@ -83,6 +83,21 @@ async function run() {
     '打开提交详情面板',
   );
 
+  // 分支详情面板
+  await vscode.commands.executeCommand('gitlens-lite.showBranchDetails', {
+    root,
+    branch: 'feature',
+    fullName: 'refs/heads/feature',
+  });
+  await waitFor(
+    () =>
+      vscode.window.tabGroups.all
+        .flatMap(group => group.tabs)
+        .some(tab => String(tab.label).includes('feature')),
+    8000,
+    '打开分支详情面板',
+  );
+
   // 状态栏与文件历史视图不应抛错
   await vscode.commands.executeCommand('gitlens-lite.refresh');
   await delay(500);
@@ -113,6 +128,14 @@ async function run() {
       const position = new vscode.Position(1, 0);
       editor.selection = new vscode.Selection(position, position);
       await vscode.commands.executeCommand('gitlens-lite.toggleFileChanges');
+      await delay(1200);
+    }
+    if (visual === 'branch') {
+      await vscode.commands.executeCommand('gitlens-lite.showBranchDetails', {
+        root,
+        branch: 'feature',
+        fullName: 'refs/heads/feature',
+      });
       await delay(1200);
     }
     if (visual === 'more') {
@@ -150,6 +173,12 @@ async function run() {
       });
       await delay(1200);
     }
+    try {
+      await vscode.commands.executeCommand('notifications.clearAll');
+    } catch {
+      // 通知命令不存在时忽略，仅影响截图干净程度。
+    }
+    await delay(500);
     console.log(`VISUAL_READY:${visual}`);
     await delay(120000);
   }

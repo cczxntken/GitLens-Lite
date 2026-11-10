@@ -72,6 +72,7 @@ Exit code: 0
 | 切换文件追溯/热力图/更改（开/关） | 命令执行无异常 |
 | `diffWithPrevious` | 通过 `gitlens-lite:` 虚拟文档打开 `a.txt` diff 标签页 |
 | `showCommitDetails` | 打开标题为 `shortSha · subject` 的面板 |
+| `showBranchDetails` | 打开标题为 `feature · 分支` 的面板 |
 | `api.getStatus(root)` | 含 `untracked.txt`（untracked） |
 | 未跟踪文件 blame | 返回 `undefined` |
 
@@ -79,7 +80,7 @@ Exit code: 0
 
 ## 4. 可视化验证
 
-使用 `GITLENS_LITE_VISUAL=details|annotations|changes` 启动集成测试，保留真实扩展宿主窗口；通过 `--remote-debugging-port=9333` 与 CDP 截取主窗口。
+使用 `GITLENS_LITE_VISUAL=details|annotations|changes|branch` 启动集成测试，保留真实扩展宿主窗口；通过 `--remote-debugging-port=9333` 与 CDP 截取主窗口。
 
 截图文件：
 
@@ -89,6 +90,7 @@ Exit code: 0
 - `docs/screenshots/worktree-files.png`：仓库视图的工作区更改文件行，文件名在前、路径在后，M/U 由 Git 装饰显示。
 - `docs/screenshots/history-more.png`：文件/行历史首次加载 10 条及底部“加载更多”节点。
 - `docs/screenshots/commit-details.png`：提交详情面板，作者卡片、哈希复制、统计、文件列表、父提交/提交者信息。
+- `docs/screenshots/branch-details.png`：分支详情面板，分支徽标、操作按钮、上游跟踪、相对当前分支、最新提交、提交总数与提交记录。
 
 观察结果：
 
@@ -97,6 +99,7 @@ Exit code: 0
 - 热力图按年龄着色，带左侧色条、概览标尺与文字淡出。
 - 状态栏项、CodeLens、文件历史/行历史均正确出现；文件/行历史中的提交人头像来自 Gravatar 缓存。
 - 提交详情面板无溢出，文件行可点击打开 diff（由命令实现）。
+- 分支详情面板在 1024px 左右宽度下无横向溢出：标题、徽标、操作按钮、摘要卡片与提交行按预期换行；当前分支隐藏切换/合并/变基/重置/删除按钮。
 
 ## 5. 验证中发现并修复的问题
 
@@ -121,10 +124,10 @@ Exit code: 0
 
 ```text
 $ npm run package
-DONE Packaged: /Users/yangzhanying/Documents/gitlens-lite/gitlens-lite-1.2.0.vsix
+DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.3.0.vsix (23 files, 919.04 KB)
 ```
 
-- 打包结果：20 个文件，约 740 KB（版本 1.2.0）。
+- 打包结果：23 个文件，约 919 KB（版本 1.3.0）。
 - 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。
