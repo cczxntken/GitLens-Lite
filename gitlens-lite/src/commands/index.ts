@@ -30,6 +30,7 @@ import type { ViewsController } from '../views';
 import type { GitCodeLensProvider } from '../features/codeLens';
 import type { CommitDetailsController } from '../webviews/commitDetailsPanel';
 import type { BranchDetailsController } from '../webviews/branchDetailsPanel';
+import type { MergeConflictsController } from '../webviews/mergeConflictsPanel';
 
 interface CommandArgs {
   root?: string;
@@ -57,6 +58,7 @@ export interface CommandServices {
   codeLens: GitCodeLensProvider;
   commitDetails: CommitDetailsController;
   branchDetails: BranchDetailsController;
+  conflicts: MergeConflictsController;
 }
 
 function readArgs(value: unknown): CommandArgs {
@@ -387,6 +389,16 @@ function refreshAll(services: CommandServices): void {
 
 let services: CommandServices;
 
+async function openMergeConflicts(repository: GitRepository): Promise<boolean> {
+  const state = await repository.getMergeState();
+  if (state == null || state.conflicts.length === 0) return false;
+  void window.showWarningMessage(
+    `GitLens Lite: 合并产生 ${state.conflicts.length} 个冲突，请在冲突面板中解决。`,
+  );
+  await services.conflicts.show(repository.root);
+  return true;
+}
+
 export function registerCommands(dependencies: CommandServices): Disposable {
   services = dependencies;
   const disposables: Disposable[] = [];
@@ -465,6 +477,18 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     if (branch != null) {
       await services.branchDetails.show(repository.root, branch.fullName);
     }
+  });
+
+  register(Commands.showMergeConflicts, async arg => {
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return;
+    const state = await repository.getMergeState();
+    if (state == null) {
+      void window.showInformationMessage('GitLens Lite: 当前没有进行中的合并。');
+      return;
+    }
+    await services.conflicts.show(repository.root);
   });
 
   register(Commands.showFileHistory, async arg => {
@@ -749,6 +773,7 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     );
     refreshAll(services);
     if (!result.ok) {
+      if (await openMergeConflicts(repository)) return false;
       reportOperationFailure('拉取分支失败', result.message);
       return false;
     }
@@ -829,6 +854,7 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     );
     refreshAll(services);
     if (!result.ok) {
+      if (await openMergeConflicts(repository)) return false;
       reportOperationFailure('合并分支失败', result.message);
       return false;
     }
@@ -1061,15 +1087,15 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     if (repository == null) return;
 
     interface PaletteItem extends QuickPickItem {
-      mode: 'terminal' | 'fetch' | 'branch';
+      mode: 'terminal' | 'fetch' | 'branch' | 'pull' | 'push';
       command?: string;
       requiresConfirm?: boolean;
     }
 
     const items: PaletteItem[] = [
       { label: '获取远程更新', description: 'git fetch --all --prune', iconPath: new ThemeIcon('cloud-download'), mode: 'fetch' },
-      { label: '拉取', description: 'git pull', iconPath: new ThemeIcon('arrow-down'), mode: 'terminal', command: 'git pull', requiresConfirm: true },
-      { label: '推送', description: 'git push', iconPath: new ThemeIcon('arrow-up'), mode: 'terminal', command: 'git push', requiresConfirm: true },
+      { label: '拉取当前分支', description: 'git pull --no-edit', iconPath: new ThemeIcon('cloud-download'), mode: 'pull' },
+      { label: '推送分支', description: 'git push', iconPath: new ThemeIcon('cloud-upload'), mode: 'push' },
       { label: '查看状态', description: 'git status', iconPath: new ThemeIcon('info'), mode: 'terminal', command: 'git status' },
       { label: '最近日志', description: 'git log --oneline -20', iconPath: new ThemeIcon('history'), mode: 'terminal', command: 'git log --oneline -20' },
       { label: '贮藏工作区更改', description: 'git stash push', iconPath: new ThemeIcon('archive'), mode: 'terminal', command: 'git stash push', requiresConfirm: true },
@@ -1089,6 +1115,14 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     }
     if (picked.mode === 'branch') {
       await commands.executeCommand(Commands.checkoutBranch);
+      return;
+    }
+    if (picked.mode === 'pull') {
+      await commands.executeCommand(Commands.pullBranch);
+      return;
+    }
+    if (picked.mode === 'push') {
+      await commands.executeCommand(Commands.pushBranch);
       return;
     }
     if (picked.command == null) return;

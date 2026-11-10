@@ -21,6 +21,7 @@ import { ViewsController } from './views';
 import { HistoryTarget } from './views/historyTarget';
 import { CommitDetailsController } from './webviews/commitDetailsPanel';
 import { BranchDetailsController } from './webviews/branchDetailsPanel';
+import { MergeConflictsController } from './webviews/mergeConflictsPanel';
 
 export interface GitLensLiteRepositoryInfo {
   root: string;
@@ -66,6 +67,7 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
   const views = new ViewsController();
   const commitDetails = new CommitDetailsController(context.extensionUri);
   const branchDetails = new BranchDetailsController(context.extensionUri);
+  const conflicts = new MergeConflictsController(context.extensionUri);
   const annotations = new AnnotationsController();
   const codeLens = new GitCodeLensProvider();
   const hover = new BlameHoverProvider();
@@ -77,6 +79,7 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
     codeLens,
     commitDetails,
     branchDetails,
+    conflicts,
   });
 
   const codeLensRegistration = languages.registerCodeLensProvider({ scheme: 'file' }, codeLens);
@@ -117,6 +120,7 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
     views,
     commitDetails,
     branchDetails,
+    conflicts,
     annotations,
     codeLens,
     hover,

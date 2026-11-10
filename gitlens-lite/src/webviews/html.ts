@@ -13,10 +13,14 @@ export function getBranchWebviewHtml(webview: Webview, extensionUri: Uri): strin
   return createWebviewHtml(webview, extensionUri, 'branchDetails');
 }
 
+export function getMergeConflictsWebviewHtml(webview: Webview, extensionUri: Uri): string {
+  return createWebviewHtml(webview, extensionUri, 'mergeConflicts');
+}
+
 function createWebviewHtml(
   webview: Webview,
   extensionUri: Uri,
-  page: 'commitDetails' | 'branchDetails',
+  page: 'commitDetails' | 'branchDetails' | 'mergeConflicts',
 ): string {
   const mediaRoot = getMediaRoot(extensionUri);
   const asset = (file: string): string =>

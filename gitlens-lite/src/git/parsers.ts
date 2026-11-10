@@ -202,6 +202,35 @@ export function parseBranches(
   return branches;
 }
 
+export function parseMergeConflictFiles(message: string): string[] {
+  const files: string[] = [];
+  let inConflicts = false;
+
+  for (const line of message.split(/\r?\n/)) {
+    if (line.trim() === '# Conflicts:') {
+      inConflicts = true;
+      continue;
+    }
+    if (!inConflicts) continue;
+    if (!line.startsWith('#')) {
+      inConflicts = false;
+      continue;
+    }
+    const file = line.replace(/^#\s?/, '').trim();
+    if (file) files.push(file);
+  }
+
+  return files;
+}
+
+export function parseMergeSource(message: string): string | undefined {
+  const firstLine = message.split(/\r?\n/, 1)[0]?.trim() ?? '';
+  const branch = /^Merge (?:remote-tracking )?branch '([^']+)'/.exec(firstLine);
+  if (branch != null) return branch[1];
+  const tag = /^Merge tag '([^']+)'/.exec(firstLine);
+  return tag?.[1];
+}
+
 export function parseRemotes(output: string): GitRemote[] {
   const map = new Map<string, GitRemote>();
 

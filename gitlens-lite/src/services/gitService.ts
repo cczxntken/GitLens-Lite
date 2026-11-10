@@ -9,8 +9,10 @@ import type {
   GitCommit,
   GitCommitDetails,
   GitCommitFile,
+  GitConflictSide,
   GitContributor,
   GitMergeMode,
+  GitMergeState,
   GitOperationResult,
   GitRemote,
   GitRepositoryInfo,
@@ -22,6 +24,7 @@ import type {
 import {
   BranchRefFormat,
   CommitLogFormat,
+  NullSeparator,
   StashFormat,
   TagRefFormat,
   mergeNameStatus,
@@ -31,6 +34,8 @@ import {
   parseContributors,
   parseDecorations,
   parseDiffHunks,
+  parseMergeConflictFiles,
+  parseMergeSource,
   parseNameStatus,
   parseNumstat,
   parseRawCommit,
@@ -468,6 +473,173 @@ export class GitRepository {
     if (setUpstream) args.push('--set-upstream');
     args.push(remote, remoteBranch != null ? `${localName}:${remoteBranch}` : localName);
     return this._runBranchOperation('pushBranch', args, '推送分支失败', 120_000);
+  }
+
+  async getMergeState(): Promise<GitMergeState | undefined> {
+    const mergeHeadResult = await this._run(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { allowFailure: true });
+    const mergeHead = mergeHeadResult.ok ? mergeHeadResult.stdout.trim() : '';
+    if (!mergeHead) return undefined;
+
+    const [unmergedResult, currentBranch, mergeMessage, branches] = await Promise.all([
+      this._run(['diff', '--name-only', '--diff-filter=U', '-z'], { allowFailure: true }),
+      this.getCurrentBranch(),
+      this._readMergeMessage(),
+      this.getBranches(),
+    ]);
+
+    const conflicts = unmergedResult.ok
+      ? unmergedResult.stdout
+          .split(NullSeparator)
+          .filter(Boolean)
+          .sort((a, b) => a.localeCompare(b))
+      : [];
+    const conflictSet = new Set(conflicts);
+    const allFiles = new Set(parseMergeConflictFiles(mergeMessage));
+    for (const file of conflicts) allFiles.add(file);
+    const files = [...allFiles].sort((a, b) => a.localeCompare(b));
+    const resolvedFiles = files.filter(file => !conflictSet.has(file));
+    let source = parseMergeSource(mergeMessage);
+    if (source != null && source === currentBranch) {
+      // pull 冲突的 MERGE_MSG 使用远端同名的短分支名，改用上游引用避免两侧标签相同。
+      const current = branches.find(branch => !branch.isRemote && branch.name === currentBranch);
+      if (current?.upstream) source = current.upstream;
+    }
+    const title = this._mergeTitle(mergeMessage, currentBranch, source);
+
+    return {
+      mergeHead,
+      targetBranch: currentBranch,
+      source,
+      title,
+      conflicts,
+      resolvedFiles,
+      proposedMessage: this._mergeCommitMessage(title, files),
+    };
+  }
+
+  async resolveConflict(filePath: string, side: GitConflictSide): Promise<GitOperationResult> {
+    const state = await this.getMergeState();
+    if (state == null) return { ok: false, message: '当前没有进行中的合并' };
+    if (!state.conflicts.includes(filePath)) {
+      return { ok: false, message: '该文件不在未解决的冲突列表中' };
+    }
+
+    const stages = await this._getConflictStages(filePath);
+    if (stages.size === 0) {
+      return { ok: false, message: '找不到该文件的冲突版本' };
+    }
+
+    const stage = side === 'ours' ? 2 : 3;
+    let result;
+    if (stages.has(stage)) {
+      result = await this._run(
+        ['checkout', side === 'ours' ? '--ours' : '--theirs', '--', filePath],
+        { allowFailure: true },
+      );
+      if (result.ok) {
+        result = await this._run(['add', '-A', '--', filePath], { allowFailure: true });
+      }
+    } else {
+      // 所选一侧在冲突中没有文件版本（例如该侧删除了文件），以删除解决。
+      result = await this._run(['rm', '-f', '--', filePath], { allowFailure: true });
+    }
+
+    this.invalidate();
+    if (!result.ok) {
+      const message = result.stderr.trim() || '解决冲突失败';
+      Logger.error('GitRepository.resolveConflict', `${this.root}/${filePath} (${side}): ${message}`);
+      return { ok: false, message };
+    }
+    return { ok: true, message: '' };
+  }
+
+  async stageConflict(filePath: string): Promise<GitOperationResult> {
+    const state = await this.getMergeState();
+    if (state == null) return { ok: false, message: '当前没有进行中的合并' };
+    if (!state.conflicts.includes(filePath)) {
+      return { ok: false, message: '该文件不在未解决的冲突列表中' };
+    }
+
+    const result = await this._run(['add', '-A', '--', filePath], { allowFailure: true });
+    this.invalidate();
+    if (!result.ok) {
+      const message = result.stderr.trim() || '标记冲突已解决失败';
+      Logger.error('GitRepository.stageConflict', `${this.root}/${filePath}: ${message}`);
+      return { ok: false, message };
+    }
+    return { ok: true, message: '' };
+  }
+
+  async commitMerge(): Promise<GitOperationResult> {
+    const state = await this.getMergeState();
+    if (state == null) return { ok: false, message: '当前没有进行中的合并' };
+    if (state.conflicts.length > 0) {
+      return { ok: false, message: `仍有 ${state.conflicts.length} 个文件未解决` };
+    }
+
+    const result = await this._run(['commit', '-m', state.proposedMessage], {
+      allowFailure: true,
+      timeout: 60_000,
+    });
+    this.invalidate();
+    if (!result.ok) {
+      const message = result.stderr.trim() || result.stdout.trim() || '提交合并失败';
+      Logger.error('GitRepository.commitMerge', `${this.root}: ${message}`);
+      return { ok: false, message };
+    }
+    return { ok: true, message: '' };
+  }
+
+  async abortMerge(): Promise<GitOperationResult> {
+    const state = await this.getMergeState();
+    if (state == null) return { ok: false, message: '当前没有进行中的合并' };
+
+    const result = await this._run(['merge', '--abort'], { allowFailure: true, timeout: 60_000 });
+    this.invalidate();
+    if (!result.ok) {
+      const message = result.stderr.trim() || '放弃合并失败';
+      Logger.error('GitRepository.abortMerge', `${this.root}: ${message}`);
+      return { ok: false, message };
+    }
+    return { ok: true, message: '' };
+  }
+
+  private async _getConflictStages(filePath: string): Promise<Set<number>> {
+    const result = await this._run(['ls-files', '-u', '-z', '--', filePath], { allowFailure: true });
+    const stages = new Set<number>();
+    if (!result.ok) return stages;
+
+    for (const entry of result.stdout.split(NullSeparator)) {
+      if (!entry) continue;
+      const tab = entry.indexOf('\t');
+      const meta = (tab === -1 ? entry : entry.slice(0, tab)).split(' ');
+      const stage = Number(meta[2]);
+      if (Number.isFinite(stage)) stages.add(stage);
+    }
+    return stages;
+  }
+
+  private async _readMergeMessage(): Promise<string> {
+    try {
+      return await fs.readFile(path.join(this.gitDir, 'MERGE_MSG'), 'utf8');
+    } catch (error) {
+      Logger.debug('GitRepository.readMergeMessage', `${this.root}: ${String(error)}`);
+      return '';
+    }
+  }
+
+  private _mergeTitle(message: string, targetBranch: string | undefined, source: string | undefined): string {
+    const firstLine = message.split(/\r?\n/, 1)[0]?.trim();
+    const title = firstLine || `Merge branch '${source ?? '...'}'`;
+    if (targetBranch != null && !/\binto\b/.test(title)) {
+      return `${title} into ${targetBranch}`;
+    }
+    return title;
+  }
+
+  private _mergeCommitMessage(title: string, files: readonly string[]): string {
+    if (files.length === 0) return title;
+    return `${title}\n\nConflicts resolved:\n${files.map(file => `- ${file}`).join('\n')}`;
   }
 
   async mergeBranch(ref: string, mode: GitMergeMode): Promise<GitOperationResult> {

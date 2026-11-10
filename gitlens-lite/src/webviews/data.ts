@@ -1,7 +1,14 @@
 import { Config } from '../config';
 import { ConfigKeys } from '../constants';
 import { authorInitials, formatDateTime, formatRelativeDate } from '../git/formats';
-import type { GitBranch, GitBranchMetrics, GitCommit, GitCommitDetails, GitRef } from '../git/models';
+import type {
+  GitBranch,
+  GitBranchMetrics,
+  GitCommit,
+  GitCommitDetails,
+  GitMergeState,
+  GitRef,
+} from '../git/models';
 import { shortSha } from '../git/parsers';
 import { getWebRemote } from '../git/remote';
 import type { GitRepository } from '../services/gitService';
@@ -223,3 +230,41 @@ export async function createBranchDetailsPayload(
   };
 }
 
+
+
+export interface MergeConflictPayload {
+  placement: 'panel';
+  root: string;
+  repoName: string;
+  targetBranch?: string;
+  source?: string;
+  oursLabel: string;
+  theirsLabel: string;
+  conflicts: string[];
+  resolvedFiles: string[];
+  total: number;
+  resolvedCount: number;
+  canCommit: boolean;
+  proposedMessage: string;
+}
+
+export function createMergeConflictPayload(
+  repository: GitRepository,
+  state: GitMergeState,
+): MergeConflictPayload {
+  return {
+    placement: 'panel',
+    root: repository.root,
+    repoName: repository.name,
+    targetBranch: state.targetBranch,
+    source: state.source,
+    oursLabel: state.targetBranch ?? '当前 HEAD',
+    theirsLabel: state.source == null ? '合并分支' : state.source === state.targetBranch ? '远程版本' : state.source,
+    conflicts: state.conflicts,
+    resolvedFiles: state.resolvedFiles,
+    total: state.conflicts.length + state.resolvedFiles.length,
+    resolvedCount: state.resolvedFiles.length,
+    canCommit: state.conflicts.length === 0,
+    proposedMessage: state.proposedMessage,
+  };
+}

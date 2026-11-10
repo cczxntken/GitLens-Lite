@@ -58,6 +58,7 @@ Exit code: 0
 - `feature` 分支：feature commit；
 - `main` 上 main commit + merge feature；
 - `origin` 指向 `.tmp-remote.git` 本地裸仓库，`main` 与 `feature` 已推送并设置上游；
+- `conflict` 分支与 `main` 同时修改 `conflict.txt`、`conflict-two.txt`，用于制造真实合并冲突；
 - 未跟踪文件 `untracked.txt`。
 
 测试步骤与实际结果：
@@ -76,6 +77,7 @@ Exit code: 0
 | `showBranchDetails` | 打开标题为 `feature · 分支` 的面板 |
 | `pullBranch` | 当前 `main` 已设置上游，拉取成功 |
 | `pushBranch` | 将非当前 `feature` 推送到本地裸远程成功 |
+| `showMergeConflicts` | 执行真实 `git merge conflict` 产生冲突后，打开“合并冲突 · main ← conflict”面板 |
 | `api.getStatus(root)` | 含 `untracked.txt`（untracked） |
 | 未跟踪文件 blame | 返回 `undefined` |
 
@@ -94,6 +96,7 @@ Exit code: 0
 - `docs/screenshots/history-more.png`：文件/行历史首次加载 10 条及底部“加载更多”节点。
 - `docs/screenshots/commit-details.png`：提交详情面板，作者卡片、哈希复制、统计、文件列表、父提交/提交者信息。
 - `docs/screenshots/branch-details.png`：当前分支详情面板，分支徽标、拉取/推送/获取远程更新按钮、上游跟踪、最新提交、提交总数与提交记录。
+- `docs/screenshots/merge-conflicts.png`：合并冲突面板，冲突文件列表、按分支选择的解决按钮、合并编辑器入口、冲突进度与自动生成的合并提交信息。
 
 观察结果：
 
@@ -103,6 +106,7 @@ Exit code: 0
 - 状态栏项、CodeLens、文件历史/行历史均正确出现；文件/行历史中的提交人头像来自 Gravatar 缓存。
 - 提交详情面板无溢出，文件行可点击打开 diff（由命令实现）。
 - 分支详情面板在 1024px 左右宽度下无横向溢出：标题、徽标、操作按钮、摘要卡片与提交行按预期换行；当前分支隐藏切换/合并/变基/重置/删除按钮。
+- 合并冲突面板显示两项冲突，`使用 main` / `使用 conflict` / `合并编辑器` / `标记已解决` 按钮可点击；通过 CDP 验证“使用当前分支”解决后进度从 0/2 更新为 1/2、2/2，提交按钮由禁用变为可用；`git.openMergeEditor` 能打开 VS Code 三方合并编辑器。
 
 ## 5. 验证中发现并修复的问题
 
@@ -127,10 +131,10 @@ Exit code: 0
 
 ```text
 $ npm run package
-DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.4.0.vsix (23 files, 924.63 KB)
+DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.5.0.vsix (26 files, 1.03 MB)
 ```
 
-- 打包结果：23 个文件，约 925 KB（版本 1.4.0）。
+- 打包结果：26 个文件，约 1.03 MB（版本 1.5.0）。
 - 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。

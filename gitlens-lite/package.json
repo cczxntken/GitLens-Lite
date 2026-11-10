@@ -2,7 +2,7 @@
   "name": "gitlens-lite",
   "displayName": "GitLens Lite",
   "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交详情。",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -483,6 +483,12 @@
         "icon": "$(git-branch)"
       },
       {
+        "command": "gitlens-lite.showMergeConflicts",
+        "title": "显示合并冲突",
+        "category": "GitLens Lite",
+        "icon": "$(warning)"
+      },
+      {
         "command": "gitlens-lite.mergeBranch",
         "title": "合并分支到当前分支",
         "category": "GitLens Lite",
@@ -566,6 +572,10 @@
         },
         {
           "command": "gitlens-lite.showBranchDetails",
+          "when": "gitlens-lite:hasRepository"
+        },
+        {
+          "command": "gitlens-lite.showMergeConflicts",
           "when": "gitlens-lite:hasRepository"
         },
         {

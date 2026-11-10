@@ -1,0 +1,347 @@
+.conflict-app {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 28px 36px 64px;
+}
+
+.conflict-head {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--gl-border);
+}
+
+.title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.title-row h1 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 4px 0 0;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.title-row h1 svg {
+  width: 22px;
+  height: 22px;
+  color: var(--gl-deleted);
+}
+
+.head-actions {
+  margin-left: auto;
+  padding-top: 2px;
+}
+
+.merge-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  font-size: 12px;
+}
+
+.route-label {
+  color: var(--gl-muted);
+}
+
+.route-branch {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--gl-radius-xs);
+  font-family: var(--gl-mono);
+  font-size: 11px;
+  border: 1px solid var(--gl-subtle-border);
+}
+
+.route-branch.incoming {
+  color: var(--vscode-charts-purple, #a371f7);
+  background: color-mix(in srgb, var(--vscode-charts-purple, #a371f7) 12%, transparent);
+  border-color: color-mix(in srgb, var(--vscode-charts-purple, #a371f7) 40%, transparent);
+}
+
+.route-branch.current {
+  color: var(--vscode-charts-blue, #58a6ff);
+  background: color-mix(in srgb, var(--vscode-charts-blue, #58a6ff) 12%, transparent);
+  border-color: color-mix(in srgb, var(--vscode-charts-blue, #58a6ff) 40%, transparent);
+}
+
+.route-arrow {
+  color: var(--gl-muted);
+}
+
+.conflict-hint {
+  margin: 10px 0 0;
+  color: var(--gl-muted);
+  font-size: 11.5px;
+}
+
+.progress-card {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--gl-subtle-border);
+  border-radius: var(--gl-radius-md);
+  background: var(--gl-subtle-bg);
+}
+
+.progress-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--gl-muted);
+  font-size: 11px;
+}
+
+.progress-line strong {
+  color: var(--vscode-editor-foreground);
+  font-family: var(--gl-mono);
+  font-weight: 600;
+}
+
+.progress-track {
+  height: 5px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--gl-subtle-bg-strong);
+}
+
+.progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gl-added);
+  transition: width 160ms ease;
+}
+
+.conflict-section,
+.resolved-section,
+.commit-section {
+  margin-top: 24px;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.section-head .count {
+  color: var(--gl-muted);
+  font-size: 11px;
+}
+
+.conflict-list,
+.resolved-list {
+  border: 1px solid var(--gl-subtle-border);
+  border-radius: var(--gl-radius-md);
+  overflow: hidden;
+}
+
+.conflict-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--gl-subtle-border);
+}
+
+.conflict-row:first-child {
+  border-top: none;
+}
+
+.conflict-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.conflict-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--gl-radius-xs);
+  background: color-mix(in srgb, var(--gl-deleted) 15%, transparent);
+  color: var(--gl-deleted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.conflict-path {
+  min-width: 0;
+  font-family: var(--gl-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.conflict-path:hover {
+  color: var(--gl-link);
+  text-decoration: underline;
+}
+
+.file-dir {
+  color: var(--gl-muted);
+}
+
+.conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.conflict-actions .gl-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.gl-btn.danger {
+  color: var(--gl-deleted);
+  border-color: color-mix(in srgb, var(--gl-deleted) 30%, transparent);
+}
+
+.gl-btn.danger:hover {
+  background: color-mix(in srgb, var(--gl-deleted) 12%, transparent);
+}
+
+.conflict-success {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--gl-added) 35%, transparent);
+  border-radius: var(--gl-radius-md);
+  background: color-mix(in srgb, var(--gl-added) 8%, transparent);
+}
+
+.success-icon,
+.resolved-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gl-added) 18%, transparent);
+  color: var(--gl-added);
+}
+
+.success-icon svg,
+.resolved-check svg {
+  width: 12px;
+  height: 12px;
+}
+
+.conflict-success strong {
+  font-size: 12px;
+}
+
+.conflict-success p {
+  margin: 1px 0 0;
+  color: var(--gl-muted);
+  font-size: 11px;
+}
+
+.resolved-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border-top: 1px solid var(--gl-subtle-border);
+}
+
+.resolved-row:first-child {
+  border-top: none;
+}
+
+.resolved-path {
+  min-width: 0;
+  font-family: var(--gl-mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.resolved-label {
+  margin-left: auto;
+  color: var(--gl-added);
+  font-size: 10px;
+}
+
+.commit-preview {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--gl-subtle-border);
+  border-left: 2px solid var(--vscode-textLink-foreground, #3794ff);
+  border-radius: 0 var(--gl-radius-md) var(--gl-radius-md) 0;
+  background: var(--gl-subtle-bg);
+  font-family: var(--gl-mono);
+  font-size: 11.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.commit-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.commit-hint {
+  color: var(--gl-muted);
+  font-size: 11px;
+}
+
+.conflict-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--gl-border);
+  color: var(--gl-muted);
+  font-size: 11px;
+}
+
+@media (max-width: 720px) {
+  .conflict-app {
+    padding: 20px 18px 48px;
+  }
+
+  .conflict-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .conflict-actions {
+    justify-content: flex-start;
+  }
+}

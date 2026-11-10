@@ -13,7 +13,7 @@
 
 - 不做 GitLens Pro 的 Launchpad、Worktrees、Cloud Patches、AI、PR 集成。
 - 不做浏览器版扩展（`browser` 入口）、远程开发专用逻辑。
-- 不做完整的 Rebase 编辑器、提交编辑、合并冲突可视化工作流。
+- 不做完整的 Rebase 编辑器、提交编辑；合并冲突处理仅覆盖 merge/pull 产生的 `MERGE_HEAD` 状态。
 - 不追求 GitLens 1172 条命令的规模，只覆盖高频命令。
 
 ## 2. 目录结构
@@ -28,7 +28,7 @@ gitlens-lite/
 │   ├── annotations/
 │   │   ├── annotationsController.ts  # 行尾/追溯列/热力图/变更
 │   │   └── colors.ts                 # 十六进制插值
-│   ├── commands/index.ts         # 32 条命令
+│   ├── commands/index.ts         # 33 条命令
 │   ├── features/
 │   │   ├── statusBar.ts
 │   │   ├── hover.ts
@@ -46,9 +46,9 @@ gitlens-lite/
 │   │   ├── avatar.ts             # Gravatar 地址
 │   │   └── avatarService.ts      # 头像下载、PNG/SVG 缓存、首字母回退
 │   ├── views/                    # 9 个 TreeDataProvider
-│   └── webviews/                 # 提交详情、分支详情、消息协议
+│   └── webviews/                 # 提交详情、分支详情、合并冲突、消息协议
 ├── media/                        # Webview CSS/JS、图标
-├── test/unit/                    # 19 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
+├── test/unit/                    # 20 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
 ├── test/integration/             # @vscode/test-electron
 └── docs/                         # 调研、设计、验证、截图
 ```
@@ -70,7 +70,7 @@ activate()
  ├─ new GitCodeLensProvider()        languages.registerCodeLensProvider
  ├─ new BlameHoverProvider()         languages.registerHoverProvider
  ├─ new GitContentProvider()         注册 gitlens-lite: scheme
- ├─ registerCommands()               32 条命令
+ ├─ registerCommands()               33 条命令
  ├─ 事件接线：保存/切换编辑器/配置/仓库变化/工作区变化
  └─ 返回 GitLensLiteApi（供集成测试）
 ```
@@ -214,18 +214,35 @@ activate()
 - 删除或重命名成功后同步更新面板；分支被外部删除时显示错误状态。
 - 监听 `GitService.onDidChange`，面板可见时自动刷新；`retainContextWhenHidden=false`，隐藏后通过 ready 握手重新渲染。
 
+### 7.3 合并冲突
+
+- `MergeConflictsController` 单例面板；merge/pull 失败后由命令检测 `MERGE_HEAD` 并自动打开，也可通过“显示合并冲突”命令打开。
+- 冲突状态由 `git rev-parse --verify MERGE_HEAD`、`git diff --diff-filter=U`、`.git/MERGE_MSG` 组合得到：
+  - 未解决文件来自 `--diff-filter=U`；
+  - 初始冲突文件来自 `MERGE_MSG` 的 `# Conflicts:` 注释，用于计算已解决列表和生成提交信息；
+  - 合并来源从 `Merge branch '...'` / `Merge tag '...'` 首行解析。
+- 每个冲突文件的动作：
+  - `使用当前分支`：根据 `git ls-files -u` 的 stage 2 执行 `checkout --ours` + `add`；若该侧不存在（删除冲突）则 `git rm -f`；
+  - `使用合并分支`：同上，使用 stage 3 与 `--theirs`；
+  - `合并编辑器`：调用内置 Git 扩展的 `git.openMergeEditor`，失败时回退打开文件并提示；
+  - `标记已解决`：`git add -A -- <path>`，用于手动编辑或合并编辑器未暂存的情况。
+- 所有冲突解决后显示自动生成的提交信息：
+  `Merge branch 'source' into target` + `Conflicts resolved:` + 冲突文件列表；点击“完成合并并提交”执行 `git commit -m`，不自动打开编辑器。
+- 支持“放弃合并”执行 `git merge --abort`；操作串行化，避免并发写 `.git/index` 导致 lock 冲突。
+
 ## 8. 命令与安全
 
-- 32 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
+- 33 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
 - 命令参数可以是 `Uri`（资源管理器）、`GitViewNode`（视图右键）或普通对象（TreeItem.command / Webview）；`readArgs` 归一化并优先读取 `data`。
 - 写操作：
   - `checkoutBranch` 先弹模态确认，再执行 `git checkout <name>`（参数数组）；远程分支通过 `checkout -b <local> --track <remote>` 创建本地跟踪分支。
   - `pullCurrent` 仅作用于当前分支，要求已设置上游，执行 `git pull --no-edit`；失败时保留 Git 的合并/变基中间状态并显示原始输出。
   - `pushBranch` 支持当前或非当前本地分支：有上游时按上游 refspec 推送，无上游时选择远程并执行 `git push --set-upstream`。
   - `mergeBranch` / `rebaseBranch` / `resetCurrent` 先选择模式并模态确认，再执行对应 Git 命令；合并/变基冲突时保留 Git 的中间状态并提示继续或取消方式。
+  - `getMergeState` / `resolveConflict` / `stageConflict` / `commitMerge` / `abortMerge`：只读取或修改当前 `MERGE_HEAD` 状态；冲突解决使用 `--ours`/`--theirs` 与 `git add`，提交使用生成的合并消息。
   - `renameBranch` 先用 `check-ref-format --branch` 校验名称；`deleteBranch` 先用 `-d`，未完全合并时再询问是否 `-D`。
   - `fetch` 使用带进度通知的 `git fetch --all --prune`。
-  - 其余 pull/push/stash 通过集成终端执行，执行前确认。
+  - stash 通过集成终端执行，执行前确认。
 - 远程链接只生成并 `openExternal`，不访问令牌。
 - 未实现任何 shell 字符串拼接。
 
@@ -238,7 +255,7 @@ activate()
 
 ## 10. 测试与验证
 
-- 单元测试：19 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、格式化、远程 URL。
+- 单元测试：20 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL。
 - 集成测试：真实 VS Code 扩展宿主 + 临时多分支仓库，验证：
   - 扩展激活、API 返回；
   - 仓库发现（main 分支）；
@@ -250,6 +267,7 @@ activate()
   - 提交详情面板打开；
   - 分支详情面板打开（`feature · 分支`）；
   - 拉取当前分支、推送非当前本地分支（`origin` 指向本地裸仓库）；
+  - 合并冲突面板打开（真实 `git merge` 冲突，读取两个冲突文件）；
   - 未跟踪文件、状态。
 - 可视化验证：通过 `--remote-debugging-port` + CDP 截图检查真实渲染，见 `docs/screenshots/`。
 
@@ -261,3 +279,5 @@ activate()
 - 提交详情文件列表使用首父 diff；合并提交的文件列表可能为空。
 - 未实现 Webview 序列化恢复（VS Code 重启后面板不自动恢复）。
 - 分支详情只列出提交记录，不提供提交图或分支间文件 diff；远程分支不提供重命名/删除。
+- 合并冲突处理依赖 `MERGE_HEAD`，未覆盖 rebase/cherry-pick 冲突；三方合并编辑器依赖内置 Git 扩展，不可用时回退为打开文件手动编辑。
+- 提交合并时使用 `git commit -m`，尊重用户 Git 钩子与签名配置；钩子失败会保留合并状态并显示错误。

@@ -9,6 +9,8 @@ import {
   parseContributors,
   parseDecorations,
   parseDiffHunks,
+  parseMergeConflictFiles,
+  parseMergeSource,
   parseNameStatus,
   parseNumstat,
   parseRawCommit,
@@ -205,6 +207,22 @@ test('parseRawCommit 解析头部与完整提交信息', () => {
   assert.equal(commit.committer.name, '李四');
   assert.equal(commit.subject, 'feat: 新功能');
   assert.equal(commit.body, '详细说明\n第二行');
+});
+
+test('parseMergeConflictFiles / parseMergeSource 解析合并冲突元数据', () => {
+  const message = [
+    "Merge branch 'feature/login'",
+    '',
+    '# Conflicts:',
+    '#	src/auth.ts',
+    '#	src/session.ts',
+  ].join('\n');
+  assert.deepEqual(parseMergeConflictFiles(message), ['src/auth.ts', 'src/session.ts']);
+  assert.equal(parseMergeSource(message), 'feature/login');
+
+  assert.equal(parseMergeSource("Merge remote-tracking branch 'origin/main' into main"), 'origin/main');
+  assert.equal(parseMergeSource("Merge tag 'v1.0' into main"), 'v1.0');
+  assert.equal(parseMergeSource(''), undefined);
 });
 
 test('parseRemotes / parseTags / parseStashes / parseContributors', () => {

@@ -9,6 +9,7 @@ export const Commands = {
   clearAnnotations: 'gitlens-lite.clearAnnotations',
   showCommitDetails: 'gitlens-lite.showCommitDetails',
   showBranchDetails: 'gitlens-lite.showBranchDetails',
+  showMergeConflicts: 'gitlens-lite.showMergeConflicts',
   showQuickCommit: 'gitlens-lite.showQuickCommit',
   showFileHistory: 'gitlens-lite.showFileHistory',
   showLineHistory: 'gitlens-lite.showLineHistory',

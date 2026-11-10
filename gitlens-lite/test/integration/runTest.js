@@ -60,6 +60,24 @@ function prepareWorkspace() {
   git(['push', '-q', '-u', 'origin', 'main'], workspacePath);
   git(['push', '-q', '-u', 'origin', 'feature'], workspacePath);
 
+  // 构造待合并的冲突分支：两个新文件在两边的修改不同。
+  for (const name of ['conflict.txt', 'conflict-two.txt']) {
+    fs.writeFileSync(path.join(workspacePath, name), 'base\n');
+  }
+  git(['add', '.'], workspacePath);
+  git(['commit', '-q', '-m', 'conflict base'], workspacePath);
+  git(['checkout', '-q', '-b', 'conflict'], workspacePath);
+  for (const name of ['conflict.txt', 'conflict-two.txt']) {
+    fs.writeFileSync(path.join(workspacePath, name), 'conflict side\n');
+  }
+  git(['commit', '-qam', 'conflict commit'], workspacePath);
+  git(['checkout', '-q', 'main'], workspacePath);
+  for (const name of ['conflict.txt', 'conflict-two.txt']) {
+    fs.writeFileSync(path.join(workspacePath, name), 'main side\n');
+  }
+  git(['commit', '-qam', 'main conflict commit'], workspacePath);
+  git(['push', '-q', '-u', 'origin', 'main'], workspacePath);
+
   fs.writeFileSync(path.join(workspacePath, 'untracked.txt'), 'untracked\n');
 }
 

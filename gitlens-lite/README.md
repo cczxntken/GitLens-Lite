@@ -2,7 +2,7 @@
 
 > 参考 GitLens 的视觉样式与分层实现，独立完成的 VS Code Git 增强插件。
 
-GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧边栏历史 + 提交/分支详情”体验：当前行行尾追溯、文件追溯列、热力图、变更高亮、状态栏、悬停、CodeLens、SCM 视图、文件/行历史，以及 GitLens 风格的提交详情与分支详情面板。
+GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧边栏历史 + 提交/分支详情”体验：当前行行尾追溯、文件追溯列、热力图、变更高亮、状态栏、悬停、CodeLens、SCM 视图、文件/行历史、提交/分支详情面板，以及合并冲突处理工作流。
 
 
 ## 特性
@@ -26,20 +26,24 @@ GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧�
 - 文件历史、行历史、提交/贡献者列表显示提交人头像：Gravatar 本地缓存，无法联网时回退为彩色首字母。
 - 点击分支打开右侧**分支详情**面板：分支类型、跟踪关系、相对当前分支的领先/落后、最新提交、提交总数与提交记录；点击提交继续打开提交详情。
 - 分支详情提供切换、拉取、推送、合并（默认/仅快进/禁止快进）、变基、重置（soft/mixed/hard）、重命名、删除、复制分支名/哈希与在浏览器打开；分支右键菜单与分支视图标题栏提供拉取/推送/合并快捷入口。
+- **合并冲突工作流**：合并产生冲突时自动打开“合并冲突”面板，列出冲突文件；可逐个选择使用当前分支或合并分支版本、打开 VS Code 三方合并编辑器、或手动编辑后标记已解决。全部解决后可完成合并提交，自动生成提交信息并列出已解决的冲突文件。
 - 展开提交后，文件按“文件类型图标 + 文件名 + 相对路径 + 增删统计”排列，并点击打开对应 diff。
 - 仓库 → 工作区更改使用同一套文件行布局：文件名在前、相对路径在后，修改/未跟踪状态由 Git 装饰显示。
 - 支持多仓库工作区，自动发现工作区仓库并监听 `.git` 变化刷新。
 
-### Webview：提交详情与分支详情
+### Webview：提交详情、分支详情与合并冲突
 
 - 提交详情：提交信息、引用标签、作者卡片、统计、文件列表、父提交、复制/比较/远程打开等操作。
 - 分支详情：分支元信息、上游跟踪、相对当前分支的领先/落后与共同祖先、最新提交、分页提交记录，以及合并/变基/重置等分支操作。
+- 合并冲突：冲突列表、按文件选择某一侧版本、打开三方合并编辑器、标记已解决、放弃合并、自动生成合并提交信息。
 
 ![注解效果](docs/screenshots/annotations.png)
 
 ![提交详情](docs/screenshots/commit-details.png)
 
 ![分支详情](docs/screenshots/branch-details.png)
+
+![合并冲突](docs/screenshots/merge-conflicts.png)
 
 ![文件历史中的提交文件列表](docs/screenshots/file-history-files.png)
 
@@ -66,7 +70,7 @@ npm run compile
 
 ```bash
 npm run package
-code --install-extension gitlens-lite-1.4.0.vsix
+code --install-extension gitlens-lite-1.5.0.vsix
 ```
 
 安装后重新加载窗口，打开任意 Git 仓库中的文件即可看到行尾追溯；活动栏会出现 **GitLens Lite** 图标。
@@ -93,13 +97,14 @@ code --install-extension gitlens-lite-1.4.0.vsix
 | `拉取当前分支` | 当前分支有上游时执行 `git pull --no-edit`，失败/冲突显示 Git 输出 |
 | `推送分支` | 按上游推送；无上游时选择远程并执行 `git push --set-upstream` |
 | `显示分支详情` | 打开分支详情面板（分支信息 + 提交记录 + 分支操作） |
+| `显示合并冲突` | 打开合并冲突面板；合并/拉取产生冲突时也会自动打开 |
 | `合并分支到当前分支` | 选择默认/仅快进/禁止快进合并，确认后执行 `git merge` |
 | `将当前分支变基到此分支` | 确认后执行 `git rebase`，冲突时提示继续/取消命令 |
 | `重置当前分支到此分支` | 选择 soft/mixed/hard 后执行 `git reset`，选择 hard 时会提示未提交更改将被永久丢弃 |
 | `重命名分支` / `删除分支` | 仅限本地分支；删除未合并分支时需要确认强制删除 |
 | `在浏览器中打开分支` | 根据远程地址生成分支网页链接 |
 | `获取远程更新` | 执行 `git fetch --all --prune` |
-| `Git 命令面板` | 常用 Git 操作的快捷入口（在终端执行） |
+| `Git 命令面板` | 常用 Git 操作快捷入口；拉取/推送走扩展，其余命令在终端执行 |
 | `刷新` | 清空缓存并刷新所有视图/面板 |
 
 ## 配置
@@ -139,7 +144,7 @@ VS Code API
 ```
 
 - Git 数据全部通过 `child_process.execFile('git', args)` 调用，参数数组化，不使用 shell 拼接。
-- 解析器保持纯函数，配套 19 项单元测试。
+- 解析器保持纯函数，配套 20 项单元测试。
 - 视图/注解/Webview 共享 `GitService` 的仓库级 Promise 缓存，并用 `.git` 文件监听 + 400ms 防抖刷新。
 - Webview 使用原生 HTML/CSS/JS + SVG，不引入前端框架；CSP 仅允许扩展资源与 https 图片。
 
@@ -149,7 +154,7 @@ VS Code API
 
 ```bash
 npm run compile        # 类型检查 + esbuild 构建
-npm run test:unit      # 19 项解析/格式化/远程链接测试
+npm run test:unit      # 20 项解析/格式化/远程链接测试
 npm run test:integration  # 真实 VS Code 扩展宿主集成测试
 ```
 
@@ -159,7 +164,8 @@ npm run test:integration  # 真实 VS Code 扩展宿主集成测试
 
 - 专注社区版常用能力；不含 GitLens Pro 的 Launchpad、Worktrees、云补丁、AI 功能、Pull Request 集成。
 - 不解析 `git log -L` 的完整补丁内容，行历史仅取涉及的提交。
-- 分支写操作覆盖切换、拉取、推送、合并、变基、重置、重命名、删除与本地跟踪分支创建；推送认证失败时仍可在终端命令面板手动执行。
+- 分支写操作覆盖切换、拉取、推送、合并、变基、重置、重命名、删除与本地跟踪分支创建；推送认证失败时仍可在终端手动执行。
+- 合并冲突处理覆盖 merge/pull 产生的 `MERGE_HEAD` 合并状态；未覆盖 rebase/cherry-pick 冲突，也未实现完整的 Rebase 编辑器。
 - 远程分支不能重命名或删除（删除远程分支需要 `git push --delete`，未做可视化封装）。
 - 远程链接支持 GitHub、GitLab、Bitbucket、Azure DevOps 及常见通用 forge；未知域名回退为 `/commit/`、`/blob/` 路径。
 

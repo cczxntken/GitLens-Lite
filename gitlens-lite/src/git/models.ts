@@ -73,9 +73,21 @@ export type GitMergeMode = 'default' | 'ff-only' | 'no-ff';
 
 export type GitResetMode = 'soft' | 'mixed' | 'hard';
 
+export type GitConflictSide = 'ours' | 'theirs';
+
 export interface GitOperationResult {
   ok: boolean;
   message: string;
+}
+
+export interface GitMergeState {
+  mergeHead: string;
+  targetBranch?: string;
+  source?: string;
+  title: string;
+  conflicts: string[];
+  resolvedFiles: string[];
+  proposedMessage: string;
 }
 
 export interface GitRemote {

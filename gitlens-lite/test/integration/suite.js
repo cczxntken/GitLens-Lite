@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const vscode = require('vscode');
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -124,6 +125,24 @@ async function run() {
 
   assert.ok(fs.existsSync(path.join(root, '.git')), '仓库仍存在');
 
+  // 构造真实合并冲突，验证冲突面板能打开并读取冲突列表。
+  let mergeFailed = false;
+  try {
+    execFileSync('git', ['merge', 'conflict'], { cwd: root, stdio: 'ignore' });
+  } catch {
+    mergeFailed = true;
+  }
+  assert.equal(mergeFailed, true, '冲突合并应失败');
+  await vscode.commands.executeCommand('gitlens-lite.showMergeConflicts');
+  await waitFor(
+    () =>
+      vscode.window.tabGroups.all
+        .flatMap(group => group.tabs)
+        .some(tab => String(tab.label).includes('合并冲突')),
+    8000,
+    '打开合并冲突面板',
+  );
+
   const visual = process.env.GITLENS_LITE_VISUAL;
   if (visual) {
     if (visual === 'details') {
@@ -142,6 +161,10 @@ async function run() {
       const position = new vscode.Position(1, 0);
       editor.selection = new vscode.Selection(position, position);
       await vscode.commands.executeCommand('gitlens-lite.toggleFileChanges');
+      await delay(1200);
+    }
+    if (visual === 'conflict') {
+      await vscode.commands.executeCommand('gitlens-lite.showMergeConflicts');
       await delay(1200);
     }
     if (visual === 'branch') {
