@@ -1,3 +1,8 @@
+import {
+  AiProviders,
+  type AiProviderDefinition,
+  type AiSettings,
+} from '../ai/providers';
 import { Config } from '../config';
 import { ConfigKeys } from '../constants';
 import { authorInitials, formatDateTime, formatRelativeDate } from '../git/formats';
@@ -11,6 +16,7 @@ import type {
 } from '../git/models';
 import { shortSha } from '../git/parsers';
 import { getWebRemote } from '../git/remote';
+import type { AiSettingsService } from '../services/aiSettings';
 import type { GitRepository } from '../services/gitService';
 import { getAvatarUrl } from '../services/avatar';
 
@@ -266,5 +272,44 @@ export function createMergeConflictPayload(
     resolvedCount: state.resolvedFiles.length,
     canCommit: state.conflicts.length === 0,
     proposedMessage: state.proposedMessage,
+  };
+}
+
+
+export interface AiSettingsPayload {
+  placement: 'panel';
+  providers: Array<{
+    id: AiProviderDefinition['id'];
+    label: string;
+    description: string;
+    baseUrl: string;
+    defaultModel: string;
+    apiKeyUrl: string;
+    customBaseUrl?: boolean;
+  }>;
+  settings: AiSettings;
+  apiKeyStates: Record<string, boolean>;
+}
+
+export async function createAiSettingsPayload(settingsService: AiSettingsService): Promise<AiSettingsPayload> {
+  const settings = settingsService.getSettings();
+  const entries = await Promise.all(
+    AiProviders.map(async provider => [provider.id, await settingsService.hasApiKey(provider.id)] as const),
+  );
+  const apiKeyStates = Object.fromEntries(entries);
+
+  return {
+    placement: 'panel',
+    providers: AiProviders.map(provider => ({
+      id: provider.id,
+      label: provider.label,
+      description: provider.description,
+      baseUrl: provider.baseUrl,
+      defaultModel: provider.defaultModel,
+      apiKeyUrl: provider.apiKeyUrl,
+      customBaseUrl: provider.customBaseUrl,
+    })),
+    settings,
+    apiKeyStates,
   };
 }

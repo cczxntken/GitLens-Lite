@@ -96,6 +96,13 @@ export interface GitFileLens {
   authorCount: number;
 }
 
+export interface GitStagedChanges {
+  files: string[];
+  stat: string;
+  patch: string;
+  branch?: string;
+}
+
 export class GitRepository {
   readonly root: string;
   readonly gitDir: string;
@@ -318,6 +325,30 @@ export class GitRepository {
     const files = numstat.ok ? parseNumstat(numstat.stdout) : [];
     const statuses = nameStatus.ok ? parseNameStatus(nameStatus.stdout) : [];
     return mergeNameStatus(files, statuses);
+  }
+
+  async getStagedChanges(): Promise<GitStagedChanges | undefined> {
+    const [names, stat, patch, branch] = await Promise.all([
+      this._run(['diff', '--cached', '--name-only', '-z'], { allowFailure: true }),
+      this._run(['diff', '--cached', '--stat', '--no-color', '--no-ext-diff'], { allowFailure: true }),
+      this._run(['diff', '--cached', '--no-color', '--no-ext-diff', '--unified=3'], {
+        allowFailure: true,
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 30_000,
+      }),
+      this.getCurrentBranch(),
+    ]);
+    if (!names.ok) return undefined;
+
+    const files = names.stdout.split(NullSeparator).filter(Boolean);
+    if (files.length === 0) return undefined;
+
+    return {
+      files,
+      stat: stat.ok ? stat.stdout.trim() : '',
+      patch: patch.ok ? patch.stdout : '',
+      branch,
+    };
   }
 
   async getFileHistory(fsPath: string, limit: number): Promise<GitCommit[]> {

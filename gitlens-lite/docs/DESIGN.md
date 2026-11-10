@@ -11,7 +11,7 @@
 
 ### 非目标
 
-- 不做 GitLens Pro 的 Launchpad、Worktrees、Cloud Patches、AI、PR 集成。
+- 不做 GitLens Pro 的 Launchpad、Worktrees、Cloud Patches、PR 集成；AI 仅用于提交信息生成。
 - 不做浏览器版扩展（`browser` 入口）、远程开发专用逻辑。
 - 不做完整的 Rebase 编辑器、提交编辑；合并冲突处理仅覆盖 merge/pull 产生的 `MERGE_HEAD` 状态。
 - 不追求 GitLens 1172 条命令的规模，只覆盖高频命令。
@@ -28,7 +28,7 @@ gitlens-lite/
 │   ├── annotations/
 │   │   ├── annotationsController.ts  # 行尾/追溯列/热力图/变更
 │   │   └── colors.ts                 # 十六进制插值
-│   ├── commands/index.ts         # 33 条命令
+│   ├── commands/index.ts         # 35 条命令
 │   ├── features/
 │   │   ├── statusBar.ts
 │   │   ├── hover.ts
@@ -39,16 +39,20 @@ gitlens-lite/
 │   │   ├── parsers.ts            # porcelain 解析（纯函数）
 │   │   ├── formats.ts            # 模板/相对时间（纯函数）
 │   │   ├── remote.ts             # 远程 URL → Web 链接（纯函数）
+│   ├── ai/
+│   │   └── providers.ts          # 厂商、默认模型、提示词、OpenAI 兼容 URL
 │   ├── services/
 │   │   ├── gitCli.ts             # execFile 封装
 │   │   ├── gitService.ts         # 仓库发现、查询、缓存、监听
 │   │   ├── gitContentProvider.ts # gitlens-lite: 虚拟文档
 │   │   ├── avatar.ts             # Gravatar 地址
-│   │   └── avatarService.ts      # 头像下载、PNG/SVG 缓存、首字母回退
+│   │   ├── avatarService.ts      # 头像下载、PNG/SVG 缓存、首字母回退
+│   │   ├── aiSettings.ts         # 非敏感设置 + SecretStorage 密钥
+│   │   └── aiCommitMessage.ts    # OpenAI 兼容请求、响应清理、取消/超时
 │   ├── views/                    # 9 个 TreeDataProvider
-│   └── webviews/                 # 提交详情、分支详情、合并冲突、消息协议
+│   └── webviews/                 # 提交详情、分支详情、合并冲突、AI 设置、消息协议
 ├── media/                        # Webview CSS/JS、图标
-├── test/unit/                    # 20 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
+├── test/unit/                    # 27 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
 ├── test/integration/             # @vscode/test-electron
 └── docs/                         # 调研、设计、验证、截图
 ```
@@ -70,7 +74,7 @@ activate()
  ├─ new GitCodeLensProvider()        languages.registerCodeLensProvider
  ├─ new BlameHoverProvider()         languages.registerHoverProvider
  ├─ new GitContentProvider()         注册 gitlens-lite: scheme
- ├─ registerCommands()               33 条命令
+ ├─ registerCommands()               35 条命令
  ├─ 事件接线：保存/切换编辑器/配置/仓库变化/工作区变化
  └─ 返回 GitLensLiteApi（供集成测试）
 ```
@@ -116,6 +120,7 @@ activate()
 - `parseNumstat` / `parseNameStatus`：`-z` 缓冲解析；重命名 `old\0new`；合并为文件列表。
 - `parseRawCommit`：`git cat-file commit` 头部 + 消息体。
 - `getBranchMetrics`：`rev-list --count` 取提交总数，`rev-list --left-right --count current...branch` 分别得到选中分支相对当前分支的领先/落后，`merge-base` 取共同祖先。
+- `getStagedChanges`：`git diff --cached --name-only -z` 确认暂存内容，`--stat` 与 `--unified=3` 生成提示词上下文；避免把未暂存或未跟踪内容发送给 AI。
 - 远程 URL：scp/ssh/https → `{host, path, kind}`，按 GitHub/GitLab/Bitbucket/Azure/通用生成链接。
 - 格式化：`${author}` `${ago}` `${date}` `${message|50}` `${shortSha}` 等；中文/英文相对时间。
 
@@ -230,9 +235,28 @@ activate()
   `Merge branch 'source' into target` + `Conflicts resolved:` + 冲突文件列表；点击“完成合并并提交”执行 `git commit -m`，不自动打开编辑器。
 - 支持“放弃合并”执行 `git merge --abort`；操作串行化，避免并发写 `.git/index` 导致 lock 冲突。
 
+### 7.4 AI 提交信息设置与生成
+
+- `AiSettingsPanelController` 单例面板，字段包括厂商、Base URL（自定义）、模型、API Key、格式、自定义提示词与输出语言。
+- 厂商默认值：
+  - DeepSeek `https://api.deepseek.com` / `deepseek-flash`
+  - OpenAI `https://api.openai.com/v1` / `gpt-5.4-mini`
+  - Grok `https://api.x.ai/v1` / `grok-4.7`
+  - OpenCode Go `https://opencode.ai/inference/go/v1` / `glm-5.3-flash`
+  - Gemini `https://generativelanguage.googleapis.com/v1beta/openai` / `gemini-3-flash`
+  - 自定义 OpenAI 兼容 Base URL / 模型
+- 非敏感设置写入 `globalState`；API Key 通过 `context.secrets`（VS Code SecretStorage）保存，由操作系统钥匙串保护，不写入 `settings.json`、不写入 globalState、不返回 Webview。
+- `AiCommitMessageService` 统一使用 OpenAI `/chat/completions` 协议：
+  - Bearer API Key；OpenCode Go 额外发送 `x-opencode-session`；
+  - 60 秒超时、CancellationToken 取消、响应代码围栏清理；
+  - 只发送已暂存 diff，超过 60,000 字符截断；
+  - 发生未解决合并冲突时禁止生成。
+- SCM“更改”标题栏通过 `scm/title` 菜单贡献 `$(sparkle)` 按钮；生成后通过内置 Git 扩展 API 写入 `Repository.inputBox.value`，不可用时回退剪贴板。
+- GitLens Lite 视图通过稳定的 `view/title` 菜单在 `fileHistory` / `lineHistory` 标题栏贡献 `$(settings-gear)` 按钮打开 AI 设置；VS Code 稳定版尚未开放 `viewContainer/title`（提议 API），因此未在容器标题栏放置按钮。
+
 ## 8. 命令与安全
 
-- 33 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
+- 35 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
 - 命令参数可以是 `Uri`（资源管理器）、`GitViewNode`（视图右键）或普通对象（TreeItem.command / Webview）；`readArgs` 归一化并优先读取 `data`。
 - 写操作：
   - `checkoutBranch` 先弹模态确认，再执行 `git checkout <name>`（参数数组）；远程分支通过 `checkout -b <local> --track <remote>` 创建本地跟踪分支。
@@ -242,6 +266,8 @@ activate()
   - `getMergeState` / `resolveConflict` / `stageConflict` / `commitMerge` / `abortMerge`：只读取或修改当前 `MERGE_HEAD` 状态；冲突解决使用 `--ours`/`--theirs` 与 `git add`，提交使用生成的合并消息。
   - `renameBranch` 先用 `check-ref-format --branch` 校验名称；`deleteBranch` 先用 `-d`，未完全合并时再询问是否 `-D`。
   - `fetch` 使用带进度通知的 `git fetch --all --prune`。
+  - `generateCommitMessage` 只发送已暂存 diff；未配置 API Key 时引导打开 AI 设置；生成结果写入原生 SCM 提交框。
+  - `openAiSettings` 打开 AI 设置面板；API Key 仅经 `SecretStorage` 写入 OS 钥匙串。
   - stash 通过集成终端执行，执行前确认。
 - 远程链接只生成并 `openExternal`，不访问令牌。
 - 未实现任何 shell 字符串拼接。
@@ -255,7 +281,7 @@ activate()
 
 ## 10. 测试与验证
 
-- 单元测试：20 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL。
+- 单元测试：27 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/客户端/local mock/SecretStorage 隔离。
 - 集成测试：真实 VS Code 扩展宿主 + 临时多分支仓库，验证：
   - 扩展激活、API 返回；
   - 仓库发现（main 分支）；
@@ -268,6 +294,7 @@ activate()
   - 分支详情面板打开（`feature · 分支`）；
   - 拉取当前分支、推送非当前本地分支（`origin` 指向本地裸仓库）；
   - 合并冲突面板打开（真实 `git merge` 冲突，读取两个冲突文件）；
+  - AI 设置面板打开；
   - 未跟踪文件、状态。
 - 可视化验证：通过 `--remote-debugging-port` + CDP 截图检查真实渲染，见 `docs/screenshots/`。
 
@@ -281,3 +308,5 @@ activate()
 - 分支详情只列出提交记录，不提供提交图或分支间文件 diff；远程分支不提供重命名/删除。
 - 合并冲突处理依赖 `MERGE_HEAD`，未覆盖 rebase/cherry-pick 冲突；三方合并编辑器依赖内置 Git 扩展，不可用时回退为打开文件手动编辑。
 - 提交合并时使用 `git commit -m`，尊重用户 Git 钩子与签名配置；钩子失败会保留合并状态并显示错误。
+- AI 生成只读取已暂存改动；模型名称随厂商更新可能需要手动调整，自定义服务必须兼容 OpenAI `/chat/completions`。
+- SCM 输入框内的按钮依赖 VS Code 提议 API，未在稳定版启用；因此按钮放在 `scm/title` 的“更改”标题栏，生成结果写入原生提交框。

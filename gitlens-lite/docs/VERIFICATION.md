@@ -20,13 +20,12 @@ $ npm run compile
 
 ## 2. 单元测试
 
-> 提交图功能已按需求移除；本节及以后不再包含 graph 视图、命令、配置与测试。
-
+> 单元测试不依赖 VS Code 扩展宿主；AI 请求通过本地 mock HTTP 服务验证，不消耗真实 API 额度。
 
 ```text
 $ npm run test:unit
-tests 19
-pass 19
+tests 27
+pass 27
 fail 0
 ```
 
@@ -41,7 +40,10 @@ fail 0
 - remotes/tags/stashes/contributors；
 - 模板占位符、截断、中文/英文相对时间、首字母；
 - 远程 URL → GitHub/GitLab/Bitbucket 链接；
-- 图布局：线性、合并、两个独立分支、共同祖先汇合。
+- 合并 `MERGE_MSG` 的 `# Conflicts:` 文件列表与来源分支；
+- AI 默认厂商/模型、Base URL 校验、OpenAI 兼容 URL、提示词；
+- AI 客户端响应解析、代码围栏清理与 HTTP 错误；
+- AI 设置与 SecretStorage 隔离：API Key 只写入 secrets，不进入 globalState。
 
 ## 3. 扩展宿主集成测试
 
@@ -78,6 +80,7 @@ Exit code: 0
 | `pullBranch` | 当前 `main` 已设置上游，拉取成功 |
 | `pushBranch` | 将非当前 `feature` 推送到本地裸远程成功 |
 | `showMergeConflicts` | 执行真实 `git merge conflict` 产生冲突后，打开“合并冲突 · main ← conflict”面板 |
+| `openAiSettings` | 打开“AI 提交信息设置”面板 |
 | `api.getStatus(root)` | 含 `untracked.txt`（untracked） |
 | 未跟踪文件 blame | 返回 `undefined` |
 
@@ -97,6 +100,8 @@ Exit code: 0
 - `docs/screenshots/commit-details.png`：提交详情面板，作者卡片、哈希复制、统计、文件列表、父提交/提交者信息。
 - `docs/screenshots/branch-details.png`：当前分支详情面板，分支徽标、拉取/推送/获取远程更新按钮、上游跟踪、最新提交、提交总数与提交记录。
 - `docs/screenshots/merge-conflicts.png`：合并冲突面板，冲突文件列表、按分支选择的解决按钮、合并编辑器入口、冲突进度与自动生成的合并提交信息。
+- `docs/screenshots/ai-settings.png`：AI 设置面板，厂商/模型/API Key、SecretStorage 说明、提交信息格式与语言。
+- `docs/screenshots/settings-entry.png`：GitLens Lite 视图标题栏的齿轮设置入口。
 
 观察结果：
 
@@ -107,6 +112,9 @@ Exit code: 0
 - 提交详情面板无溢出，文件行可点击打开 diff（由命令实现）。
 - 分支详情面板在 1024px 左右宽度下无横向溢出：标题、徽标、操作按钮、摘要卡片与提交行按预期换行；当前分支隐藏切换/合并/变基/重置/删除按钮。
 - 合并冲突面板显示两项冲突，`使用 main` / `使用 conflict` / `合并编辑器` / `标记已解决` 按钮可点击；通过 CDP 验证“使用当前分支”解决后进度从 0/2 更新为 1/2、2/2，提交按钮由禁用变为可用；`git.openMergeEditor` 能打开 VS Code 三方合并编辑器。
+- GitLens Lite 视图标题栏显示齿轮按钮，点击后打开 AI 设置面板；该入口通过稳定的 `view/title` 菜单贡献（容器标题栏按钮为提议 API，未使用）。
+- AI 设置面板在设置自定义 Base URL、模型、API Key 后保存成功，API Key 输入框清空并显示“已保存”；清除密钥后重新显示“输入 API Key”。
+- 通过 CDP 配置本地 mock OpenAI 兼容服务并点击 SCM“更改”标题栏的 AI 按钮：生成请求只包含已暂存文件 `ai-staged.txt`，`Authorization: Bearer ...` 正确，返回的信息成功写入原生 SCM 提交框（`feat(ai): 测试生成提交信息`）；测试后已清除 mock 密钥。
 
 ## 5. 验证中发现并修复的问题
 
@@ -131,10 +139,10 @@ Exit code: 0
 
 ```text
 $ npm run package
-DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.5.0.vsix (26 files, 1.03 MB)
+DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.6.1.vsix (30 files, 1.23 MB)
 ```
 
-- 打包结果：26 个文件，约 1.03 MB（版本 1.5.0）。
+- 打包结果：30 个文件，约 1.23 MB（版本 1.6.1）。
 - 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。

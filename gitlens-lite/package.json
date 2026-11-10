@@ -1,8 +1,8 @@
 {
   "name": "gitlens-lite",
   "displayName": "GitLens Lite",
-  "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交详情。",
-  "version": "1.5.0",
+  "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交/分支详情、合并冲突处理与 AI 提交信息生成。",
+  "version": "1.6.1",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -526,6 +526,18 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "gitlens-lite.generateCommitMessage",
+        "title": "AI 生成提交信息",
+        "category": "GitLens Lite",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "gitlens-lite.openAiSettings",
+        "title": "AI 提交信息设置",
+        "category": "GitLens Lite",
+        "icon": "$(settings-gear)"
+      },
+      {
         "command": "gitlens-lite.gitCommandPalette",
         "title": "Git 命令面板",
         "category": "GitLens Lite",
@@ -609,6 +621,13 @@
         {
           "command": "gitlens-lite.openBranchOnRemote",
           "when": "gitlens-lite:hasRepository"
+        },
+        {
+          "command": "gitlens-lite.generateCommitMessage",
+          "when": "gitlens-lite:hasRepository"
+        },
+        {
+          "command": "gitlens-lite.openAiSettings"
         }
       ],
       "editor/title": [
@@ -711,6 +730,11 @@
       ],
       "scm/title": [
         {
+          "command": "gitlens-lite.generateCommitMessage",
+          "when": "gitlens-lite:hasRepository",
+          "group": "navigation@1"
+        },
+        {
           "command": "gitlens-lite.fetch",
           "when": "gitlens-lite:hasRepository",
           "group": "navigation@2"
@@ -722,6 +746,11 @@
         }
       ],
       "view/title": [
+        {
+          "command": "gitlens-lite.openAiSettings",
+          "when": "view == gitlens-lite.views.fileHistory || view == gitlens-lite.views.lineHistory",
+          "group": "navigation@1"
+        },
         {
           "command": "gitlens-lite.pullBranch",
           "when": "view == gitlens-lite.views.branches && gitlens-lite:hasRepository",

@@ -17,11 +17,14 @@ import { Logger } from './log';
 import { GitContentProvider } from './services/gitContentProvider';
 import { GitService } from './services/gitService';
 import { AvatarService } from './services/avatarService';
+import { AiSettingsService } from './services/aiSettings';
+import { AiCommitMessageService } from './services/aiCommitMessage';
 import { ViewsController } from './views';
 import { HistoryTarget } from './views/historyTarget';
 import { CommitDetailsController } from './webviews/commitDetailsPanel';
 import { BranchDetailsController } from './webviews/branchDetailsPanel';
 import { MergeConflictsController } from './webviews/mergeConflictsPanel';
+import { AiSettingsPanelController } from './webviews/aiSettingsPanel';
 
 export interface GitLensLiteRepositoryInfo {
   root: string;
@@ -68,6 +71,9 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
   const commitDetails = new CommitDetailsController(context.extensionUri);
   const branchDetails = new BranchDetailsController(context.extensionUri);
   const conflicts = new MergeConflictsController(context.extensionUri);
+  const aiSettings = new AiSettingsService(context);
+  const ai = new AiCommitMessageService();
+  const aiSettingsPanel = new AiSettingsPanelController(context.extensionUri, aiSettings);
   const annotations = new AnnotationsController();
   const codeLens = new GitCodeLensProvider();
   const hover = new BlameHoverProvider();
@@ -80,6 +86,9 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
     commitDetails,
     branchDetails,
     conflicts,
+    ai,
+    aiSettings,
+    aiSettingsPanel,
   });
 
   const codeLensRegistration = languages.registerCodeLensProvider({ scheme: 'file' }, codeLens);
@@ -121,6 +130,7 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
     commitDetails,
     branchDetails,
     conflicts,
+    aiSettingsPanel,
     annotations,
     codeLens,
     hover,

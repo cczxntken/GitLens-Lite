@@ -6,6 +6,7 @@ import {
   Uri,
   commands,
   env,
+  extensions,
   window,
   workspace,
   type Disposable,
@@ -24,6 +25,8 @@ import type {
 } from '../git/models';
 import { getWebRemote, type WebRemote } from '../git/remote';
 import { Logger } from '../log';
+import { AiGenerationError, type AiCommitMessageService } from '../services/aiCommitMessage';
+import type { AiSettingsService } from '../services/aiSettings';
 import { GitContentProvider } from '../services/gitContentProvider';
 import { GitService, type GitRepository } from '../services/gitService';
 import type { ViewsController } from '../views';
@@ -31,6 +34,7 @@ import type { GitCodeLensProvider } from '../features/codeLens';
 import type { CommitDetailsController } from '../webviews/commitDetailsPanel';
 import type { BranchDetailsController } from '../webviews/branchDetailsPanel';
 import type { MergeConflictsController } from '../webviews/mergeConflictsPanel';
+import type { AiSettingsPanelController } from '../webviews/aiSettingsPanel';
 
 interface CommandArgs {
   root?: string;
@@ -47,6 +51,19 @@ interface CommitQuickPick extends QuickPickItem {
   sha: string;
 }
 
+interface GitExtensionRepository {
+  rootUri: Uri;
+  inputBox: { value: string };
+}
+
+interface GitExtensionApi {
+  repositories: GitExtensionRepository[];
+}
+
+interface GitExtensionExports {
+  getAPI(version: 1): GitExtensionApi;
+}
+
 interface BranchQuickPick extends QuickPickItem {
   fullName: string;
 }
@@ -59,6 +76,9 @@ export interface CommandServices {
   commitDetails: CommitDetailsController;
   branchDetails: BranchDetailsController;
   conflicts: MergeConflictsController;
+  ai: AiCommitMessageService;
+  aiSettings: AiSettingsService;
+  aiSettingsPanel: AiSettingsPanelController;
 }
 
 function readArgs(value: unknown): CommandArgs {
@@ -380,6 +400,32 @@ async function pickCommitFile(repository: GitRepository, details: GitCommitDetai
   }
 }
 
+async function applyCommitMessage(root: string, message: string): Promise<boolean> {
+  try {
+    const extension = extensions.getExtension<GitExtensionExports>('vscode.git');
+    if (extension != null) {
+      const exports = extension.isActive ? extension.exports : await extension.activate();
+      const api = exports.getAPI(1);
+      const repository = api.repositories.find(item => item.rootUri.fsPath === root);
+      if (repository != null) {
+        repository.inputBox.value = message;
+        try {
+          await commands.executeCommand('workbench.view.scm');
+        } catch (error) {
+          Logger.debug('applyCommitMessage.reveal', String(error));
+        }
+        return true;
+      }
+    }
+  } catch (error) {
+    Logger.error('applyCommitMessage', error);
+  }
+
+  await env.clipboard.writeText(message);
+  void window.showInformationMessage('GitLens Lite: 无法写入 SCM 提交框，生成的信息已复制到剪贴板。');
+  return false;
+}
+
 function refreshAll(services: CommandServices): void {
   GitService.refresh();
   services.views.refreshAll();
@@ -489,6 +535,67 @@ export function registerCommands(dependencies: CommandServices): Disposable {
       return;
     }
     await services.conflicts.show(repository.root);
+  });
+
+  register(Commands.generateCommitMessage, async arg => {
+    if (!ensureTrusted('使用 AI 生成提交信息')) return;
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return;
+
+    const mergeState = await repository.getMergeState();
+    if (mergeState != null && mergeState.conflicts.length > 0) {
+      void window.showWarningMessage('GitLens Lite: 请先解决合并冲突，再生成提交信息。');
+      return;
+    }
+
+    const staged = await repository.getStagedChanges();
+    if (staged == null) {
+      void window.showInformationMessage('GitLens Lite: 请先在“更改”中暂存要提交的内容。');
+      return;
+    }
+
+    const settings = services.aiSettings.getSettings();
+    const config = services.aiSettings.getRuntimeConfig(settings);
+    if (config.error) {
+      const action = await window.showWarningMessage(`GitLens Lite: ${config.error}`, '打开 AI 设置');
+      if (action === '打开 AI 设置') await services.aiSettingsPanel.show();
+      return;
+    }
+
+    const apiKey = await services.aiSettings.getApiKey(settings.provider);
+    if (apiKey == null) {
+      const action = await window.showWarningMessage(
+        `GitLens Lite: 尚未配置 ${config.definition.label} 的 API Key。`,
+        '打开 AI 设置',
+      );
+      if (action === '打开 AI 设置') await services.aiSettingsPanel.show();
+      return;
+    }
+
+    try {
+      const message = await window.withProgress(
+        {
+          location: ProgressLocation.SourceControl,
+          title: `GitLens Lite: 正在使用 ${config.definition.label} 生成提交信息…`,
+          cancellable: true,
+        },
+        async (_progress, token) => services.ai.generate(settings, config, apiKey, staged, token),
+      );
+      if (message == null || !message.trim()) return;
+
+      await applyCommitMessage(repository.root, message);
+      window.setStatusBarMessage('已生成提交信息', 3000);
+    } catch (error) {
+      if (error instanceof AiGenerationError && error.kind === 'cancelled') return;
+      Logger.error('generateCommitMessage', error);
+      const detail = error instanceof Error ? error.message : String(error);
+      const action = await window.showErrorMessage(
+        `GitLens Lite: 生成提交信息失败：${truncateText(detail, 500)}`,
+        '打开 AI 设置',
+      );
+      if (action === '打开 AI 设置') await services.aiSettingsPanel.show();
+    }
   });
 
   register(Commands.showFileHistory, async arg => {
@@ -1135,6 +1242,10 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     const terminal = window.createTerminal({ name: `GitLens Lite · ${repository.name}`, cwd: repository.root });
     terminal.show();
     terminal.sendText(picked.command);
+  });
+
+  register(Commands.openAiSettings, async () => {
+    await services.aiSettingsPanel.show();
   });
 
   register(Commands.openSettings, async () => {

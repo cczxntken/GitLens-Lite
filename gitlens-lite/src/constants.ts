@@ -33,6 +33,8 @@ export const Commands = {
   renameBranch: 'gitlens-lite.renameBranch',
   deleteBranch: 'gitlens-lite.deleteBranch',
   fetch: 'gitlens-lite.fetch',
+  generateCommitMessage: 'gitlens-lite.generateCommitMessage',
+  openAiSettings: 'gitlens-lite.openAiSettings',
   gitCommandPalette: 'gitlens-lite.gitCommandPalette',
   openSettings: 'gitlens-lite.openSettings',
   loadMoreFileHistory: 'gitlens-lite.loadMoreFileHistory',

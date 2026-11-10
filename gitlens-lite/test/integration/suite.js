@@ -143,6 +143,16 @@ async function run() {
     '打开合并冲突面板',
   );
 
+  await vscode.commands.executeCommand('gitlens-lite.openAiSettings');
+  await waitFor(
+    () =>
+      vscode.window.tabGroups.all
+        .flatMap(group => group.tabs)
+        .some(tab => String(tab.label).includes('AI 提交信息设置')),
+    8000,
+    '打开 AI 提交信息设置面板',
+  );
+
   const visual = process.env.GITLENS_LITE_VISUAL;
   if (visual) {
     if (visual === 'details') {
@@ -161,6 +171,20 @@ async function run() {
       const position = new vscode.Position(1, 0);
       editor.selection = new vscode.Selection(position, position);
       await vscode.commands.executeCommand('gitlens-lite.toggleFileChanges');
+      await delay(1200);
+    }
+    if (visual === 'settings-entry') {
+      try {
+        await vscode.commands.executeCommand('workbench.view.extension.gitlens-lite');
+      } catch {
+        // 仅用于截图验证，命令不存在时忽略。
+      }
+      await delay(1200);
+    }
+    if (visual === 'ai') {
+      await vscode.commands.executeCommand('workbench.view.scm');
+      await delay(500);
+      await vscode.commands.executeCommand('gitlens-lite.openAiSettings');
       await delay(1200);
     }
     if (visual === 'conflict') {
