@@ -328,3 +328,90 @@
     align-items: flex-start;
   }
 }
+
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+  border-bottom: 1px solid var(--gl-subtle-border);
+}
+
+.settings-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--gl-muted);
+  font-family: var(--gl-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-tab:hover {
+  color: var(--vscode-editor-foreground);
+  background: var(--gl-hover);
+}
+
+.settings-tab.active {
+  color: var(--vscode-editor-foreground);
+  border-bottom-color: var(--vscode-textLink-foreground, #3794ff);
+}
+
+.settings-tab svg {
+  width: 13px;
+  height: 13px;
+}
+
+.panel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--gl-border);
+}
+
+.key-state-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.key-state {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.key-state.configured {
+  color: var(--gl-added);
+  background: color-mix(in srgb, var(--gl-added) 14%, transparent);
+}
+
+.key-state.missing {
+  color: var(--gl-modified);
+  background: color-mix(in srgb, var(--gl-modified) 14%, transparent);
+}
+
+.rules-area {
+  min-height: 190px;
+}
+
+@media (max-width: 720px) {
+  .panel-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

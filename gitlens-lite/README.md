@@ -2,7 +2,7 @@
 
 > 参考 GitLens 的视觉样式与分层实现，独立完成的 VS Code Git 增强插件。
 
-GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧边栏历史 + 提交/分支详情”体验：当前行行尾追溯、文件追溯列、热力图、变更高亮、状态栏、悬停、CodeLens、SCM 视图、文件/行历史、提交/分支详情面板、合并冲突处理，以及基于暂存更改的 AI 提交信息生成。
+GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧边栏历史 + 提交/分支详情”体验：当前行行尾追溯、文件追溯列、热力图、变更高亮、状态栏、悬停、CodeLens、SCM 视图、文件/行历史、提交/分支详情面板、合并冲突处理、AI 合并，以及基于暂存更改的 AI 提交信息生成。
 
 
 ## 特性
@@ -29,7 +29,9 @@ GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧�
 - **合并冲突工作流**：合并产生冲突时自动打开“合并冲突”面板，列出冲突文件；可逐个选择使用当前分支或合并分支版本、打开 VS Code 三方合并编辑器、或手动编辑后标记已解决。全部解决后可完成合并提交，自动生成提交信息并列出已解决的冲突文件。
 - 展开提交后，文件按“文件类型图标 + 文件名 + 相对路径 + 增删统计”排列，并点击打开对应 diff。
 - **AI 提交信息**：SCM“更改”标题栏新增 AI 按钮，读取**已暂存**的 diff，调用用户配置的模型生成提交信息并写入原生提交框。支持 DeepSeek、OpenAI、Grok、OpenCode Go、Gemini 与自定义 OpenAI 兼容服务。
-- **AI 设置入口**：GitLens Lite 视图标题栏（文件历史/行历史右侧）新增齿轮按钮，一键打开 AI 设置面板。
+- **AI 合并分析**：分支详情的合并区域新增“AI 分析合并可行性”，收集 merge-base、领先/落后、潜在冲突、源分支提交与 diff，流式展示分析过程和最终结论。
+- **AI 合并**：分支详情与分析区域提供“AI 合并”入口，执行 `git merge --no-commit --no-ff` 后逐块分析文本冲突并精准写回；图片、模型、二进制、单侧删除等无法由 AI 安全合并的资源会在合并冲突面板中逐个请用户选择版本。全部解决后生成固定的 `Merge branch '源分支' into 目标分支` 合并提交标题和 AI 摘要，确认后提交。
+- **AI 设置入口**：GitLens Lite 视图标题栏（文件历史/行历史右侧）新增齿轮按钮，一键打开 AI 设置面板；设置面板用 Tab 切换“AI 提交信息”和“合并分析”。
 - 仓库 → 工作区更改使用同一套文件行布局：文件名在前、相对路径在后，修改/未跟踪状态由 Git 装饰显示。
 - 支持多仓库工作区，自动发现工作区仓库并监听 `.git` 变化刷新。
 
@@ -37,8 +39,8 @@ GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧�
 
 - 提交详情：提交信息、引用标签、作者卡片、统计、文件列表、父提交、复制/比较/远程打开等操作。
 - 分支详情：分支元信息、上游跟踪、相对当前分支的领先/落后与共同祖先、最新提交、分页提交记录，以及合并/变基/重置等分支操作。
-- 合并冲突：冲突列表、按文件选择某一侧版本、打开三方合并编辑器、标记已解决、放弃合并、自动生成合并提交信息。
-- AI 设置：厂商、模型、API Key、提交信息格式与输出语言；API Key 只进入 VS Code SecretStorage（OS 钥匙串），不写入设置文件。GitLens Lite 视图标题栏的齿轮按钮可直接打开该面板。
+- 合并冲突：冲突列表、按文件选择某一侧版本、打开三方合并编辑器、标记已解决、放弃合并、自动生成合并提交信息；存在冲突时可直接启动“AI 解决冲突”，AI 合并状态、逐文件冲突合并、非文本版本选择、合并提交信息预览与提交都在同一面板完成。
+- AI 设置：Tab 切换“AI 提交信息”和“合并分析”。前者配置模型、密钥、提交格式、输出语言与思考程度；后者配置审核模型、审核规范、输出语言与独立的思考程度，AI 合并的冲突解决与提交信息也使用这一套模型/密钥/语言/思考程度，冲突解决还会使用审核规范。API Key 只进入 VS Code SecretStorage（OS 钥匙串），不写入设置文件。
 
 ![注解效果](docs/screenshots/annotations.png)
 
@@ -49,6 +51,10 @@ GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧�
 ![合并冲突](docs/screenshots/merge-conflicts.png)
 
 ![AI 设置](docs/screenshots/ai-settings.png)
+
+![AI 合并分析设置](docs/screenshots/ai-review-settings.png)
+
+![AI 合并分析](docs/screenshots/merge-analysis.png)
 
 ![AI 设置入口](docs/screenshots/settings-entry.png)
 
@@ -77,7 +83,7 @@ npm run compile
 
 ```bash
 npm run package
-code --install-extension gitlens-lite-1.6.1.vsix
+code --install-extension gitlens-lite-1.8.0.vsix
 ```
 
 安装后重新加载窗口，打开任意 Git 仓库中的文件即可看到行尾追溯；活动栏会出现 **GitLens Lite** 图标。
@@ -106,13 +112,15 @@ code --install-extension gitlens-lite-1.6.1.vsix
 | `显示分支详情` | 打开分支详情面板（分支信息 + 提交记录 + 分支操作） |
 | `显示合并冲突` | 打开合并冲突面板；合并/拉取产生冲突时也会自动打开 |
 | `合并分支到当前分支` | 选择默认/仅快进/禁止快进合并，确认后执行 `git merge` |
+| `AI 合并分支到当前分支` | 执行 `--no-ff` 合并，逐块 AI 合并文本冲突，非文本冲突请用户选择版本，生成并提交合并信息 |
 | `将当前分支变基到此分支` | 确认后执行 `git rebase`，冲突时提示继续/取消命令 |
 | `重置当前分支到此分支` | 选择 soft/mixed/hard 后执行 `git reset`，选择 hard 时会提示未提交更改将被永久丢弃 |
 | `重命名分支` / `删除分支` | 仅限本地分支；删除未合并分支时需要确认强制删除 |
 | `在浏览器中打开分支` | 根据远程地址生成分支网页链接 |
 | `获取远程更新` | 执行 `git fetch --all --prune` |
 | `AI 生成提交信息` | 根据已暂存的更改调用 AI，生成并填入原生 SCM 提交框 |
-| `AI 提交信息设置` | 配置 AI 厂商、模型、API Key、提交信息格式与语言 |
+| `AI 提交信息设置` | 配置 AI 厂商、模型、API Key、提交信息格式、语言与思考程度 |
+| `AI 合并分析设置` | 配置合并审核模型、自定义审核规范与输出语言 |
 | `Git 命令面板` | 常用 Git 操作快捷入口；拉取/推送走扩展，其余命令在终端执行 |
 | `刷新` | 清空缓存并刷新所有视图/面板 |
 
@@ -144,6 +152,9 @@ AI 提交信息设置通过 **AI 提交信息设置** 面板完成：
 - 支持厂商：DeepSeek、OpenAI、Grok、OpenCode Go、Gemini、自定义（OpenAI 兼容）。
 - 模型名称可编辑，默认值（基于 2026-11-10 官方文档）分别为 `deepseek-flash`、`gpt-5.4-mini`、`grok-4.7`、`glm-5.3-flash`、`gemini-3-flash`。
 - 提交信息格式：Conventional Commits、简洁、详细、自定义提示词；输出语言支持简体中文/English。
+- **思考程度**：提交生成与合并分析各自独立设置，可选 None / Low / Medium / High / Max。支持 `reasoning_effort` 的厂商会直接传递参数，其余厂商写入提示词。
+- **合并分析**：可单独选择审核模型，并编辑审核规范；审核会使用 merge-base、领先/落后、潜在冲突、提交列表、变更统计和源分支 diff。分支详情中的分析输出可展开查看执行步骤、模型思考过程（厂商返回时）与最终结论。
+- **AI 合并**：沿用“合并分析”的模型、API Key、输出语言与思考程度；冲突解决还会使用审核规范。文本冲突按冲突块发送上下文、当前分支、合并分支与 base，模型只返回每个冲突块的最终内容，插件写回并暂存；图片、模型、二进制、非 UTF-8、超大文件或单侧删除会转为版本选择。合并提交标题固定为 `Merge branch '<源分支>' into <目标分支>`，正文由模型根据合并后的暂存 diff 与冲突处理记录生成。
 - **API Key 不写入 `settings.json`，也不写入扩展 globalState**；通过 VS Code `SecretStorage` 保存在操作系统钥匙串中（macOS Keychain / Windows Credential Manager / Linux libsecret），设置页面只回显“是否已保存”。
 
 ## 架构
@@ -155,13 +166,13 @@ VS Code API
   ├─ features/         状态栏、悬停、CodeLens、Markdown 构建
   ├─ views/            SCM/TreeDataProvider 与文件/行历史
   ├─ webviews/         提交详情、分支详情、合并冲突、AI 设置、消息协议
-  ├─ services/         Git CLI、仓库发现、缓存、虚拟文档、头像、AI 设置与请求
-  ├─ ai/               厂商定义、默认模型、提示词与 OpenAI 兼容协议
+  ├─ services/         Git CLI、仓库发现、缓存、虚拟文档、头像、AI 设置/提交/合并分析/AI 合并请求
+  ├─ ai/               厂商定义、默认模型、提交/审核/冲突解决提示词、思考程度与 OpenAI 兼容协议
   └─ git/              模型、porcelain 解析、格式化、远程链接、图布局
 ```
 
 - Git 数据全部通过 `child_process.execFile('git', args)` 调用，参数数组化，不使用 shell 拼接。
-- 解析器与 AI 提示词保持纯函数，配套 27 项单元测试。
+- 解析器与 AI 提示词保持纯函数，配套 39 项单元测试。
 - 视图/注解/Webview 共享 `GitService` 的仓库级 Promise 缓存，并用 `.git` 文件监听 + 400ms 防抖刷新。
 - Webview 使用原生 HTML/CSS/JS + SVG，不引入前端框架；CSP 仅允许扩展资源与 https 图片。
 
@@ -171,21 +182,24 @@ VS Code API
 
 ```bash
 npm run compile        # 类型检查 + esbuild 构建
-npm run test:unit      # 27 项解析/格式化/AI 提示词/客户端测试
+npm run test:unit      # 39 项解析/格式化/AI 提示词/客户端/流式分析/冲突合并测试
 npm run test:integration  # 真实 VS Code 扩展宿主集成测试
 ```
 
-集成测试会在临时 Git 仓库中验证激活、仓库发现、blame、提交详情、视图聚焦、注解开关、diff、分支/合并冲突/AI 设置面板打开。AI 请求使用本地 mock 服务做单元测试，不会在测试中消耗真实额度。可视化截图来自同一套真实扩展宿主环境。
+集成测试会在临时 Git 仓库中验证激活、仓库发现、blame、提交详情、视图聚焦、注解开关、diff、分支/合并冲突/AI 设置面板打开。AI 请求、流式分析、冲突块解析与合并提交信息使用本地 mock 服务做单元测试，不会在测试中消耗真实额度。可视化截图来自同一套真实扩展宿主环境。
 
 ## 已知限制
 
-- 专注社区版常用能力；不含 GitLens Pro 的 Launchpad、Worktrees、云补丁、PR 集成；AI 仅用于提交信息生成。
+- 专注社区版常用能力；不含 GitLens Pro 的 Launchpad、Worktrees、云补丁、PR 集成；AI 用于提交信息、合并分析和 AI 合并。
 - 不解析 `git log -L` 的完整补丁内容，行历史仅取涉及的提交。
 - 分支写操作覆盖切换、拉取、推送、合并、变基、重置、重命名、删除与本地跟踪分支创建；推送认证失败时仍可在终端手动执行。
 - 合并冲突处理覆盖 merge/pull 产生的 `MERGE_HEAD` 合并状态；未覆盖 rebase/cherry-pick 冲突，也未实现完整的 Rebase 编辑器。
+- AI 合并固定使用 `--no-ff` 生成合并提交，即使源分支可快进也会保留合并提交；AI 只写回能解析的标准冲突块，无法解析、超大或非文本冲突必须由用户选择版本。
 - 远程分支不能重命名或删除（删除远程分支需要 `git push --delete`，未做可视化封装）。
 - 远程链接支持 GitHub、GitLab、Bitbucket、Azure DevOps 及常见通用 forge；未知域名回退为 `/commit/`、`/blob/` 路径。
 - AI 厂商模型名称可能随服务商更新而变化，可在设置中直接修改模型；自定义服务需兼容 OpenAI `/chat/completions`。
+- AI 合并分析基于 `git merge-tree --write-tree` 做无侵入冲突预检，需要 Git 2.38+；仅分析 merge 场景，不覆盖 rebase/cherry-pick。
+- 部分厂商不返回可读思考过程，分支详情的“模型思考过程”可能为空；执行步骤和最终输出不受影响。
 
 ## 参考
 

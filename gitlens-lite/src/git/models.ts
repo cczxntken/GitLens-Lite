@@ -75,9 +75,30 @@ export type GitResetMode = 'soft' | 'mixed' | 'hard';
 
 export type GitConflictSide = 'ours' | 'theirs';
 
+export interface GitConflictStage {
+  stage: number;
+  mode: string;
+  sha: string;
+}
+
 export interface GitOperationResult {
   ok: boolean;
   message: string;
+}
+
+export interface GitMergeAnalysisContext {
+  targetBranch: string;
+  sourceBranch: string;
+  mergeBase?: string;
+  ahead: number;
+  behind: number;
+  conflicts: string[];
+  conflictScanError?: string;
+  sourceCommits: GitCommit[];
+  sourceDiffStat: string;
+  targetDiffStat: string;
+  sourceDiff: string;
+  workingTreeChanges: number;
 }
 
 export interface GitMergeState {

@@ -49,6 +49,8 @@
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M13 8a5 5 0 1 1-1.5-3.5"/><path d="M13 3v3.5H9.5"/></svg>',
     commit:
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/></svg>',
+    sparkle:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2.2 9.3 6.7 13.8 8 9.3 9.3 8 13.8 6.7 9.3 2.2 8 6.7 6.7 8 2.2Z"/></svg>',
   };
 
   function escapeHtml(value) {
@@ -114,6 +116,130 @@
       </div>
       <div class="commit-refs">${refs}</div>
     </div>`;
+  }
+
+
+  function verdictMeta(verdict) {
+    const map = {
+      safe: { label: '安全', className: 'safe' },
+      caution: { label: '需注意', className: 'caution' },
+      risky: { label: '高风险', className: 'risky' },
+    };
+    return map[verdict] || null;
+  }
+
+  function analysisBadge(analysis) {
+    const status = analysis?.status || 'idle';
+    if (status === 'running') return '<span class="analysis-badge running">分析中</span>';
+    if (status === 'error') return '<span class="analysis-badge error">失败</span>';
+    if (status === 'cancelled') return '<span class="analysis-badge muted">已取消</span>';
+    if (status === 'done') {
+      const verdict = verdictMeta(analysis.verdict);
+      return verdict
+        ? `<span class="analysis-badge ${verdict.className}">${verdict.label}</span>`
+        : '<span class="analysis-badge done">已完成</span>';
+    }
+    return '<span class="analysis-badge muted">未分析</span>';
+  }
+
+  function analysisStepRow(step) {
+    const symbol = step.status === 'done' ? '✓' : step.status === 'running' ? '◌' : step.status === 'error' ? '!' : '·';
+    return `<div class="analysis-step ${escapeHtml(step.status)}">
+      <span class="step-dot">${symbol}</span>
+      <div class="step-main">
+        <div class="step-label">${escapeHtml(step.label)}</div>
+        ${step.detail ? `<div class="step-detail">${escapeHtml(step.detail)}</div>` : ''}
+      </div>
+    </div>`;
+  }
+
+  function analysisHtml(data, openOverride) {
+    if (data.isCurrent || !data.current.exists) return '';
+    const analysis = data.analysis || { status: 'idle', steps: [], output: '', reasoning: '' };
+    const status = analysis.status || 'idle';
+    const running = status === 'running';
+    const steps = analysis.steps && analysis.steps.length
+      ? analysis.steps.map(analysisStepRow).join('')
+      : `<div class="analysis-empty">${status === 'idle' ? '点击“AI 分析合并可行性”开始。' : '准备分析上下文…'}</div>`;
+    const output = analysis.output || (running ? '等待模型输出…' : '尚未生成分析。');
+    const reasoning = analysis.reasoning || '';
+    const open = openOverride != null ? openOverride : status !== 'idle';
+    const source = data.name;
+    const target = data.current.name || '当前分支';
+
+    return `<section class="merge-analysis">
+      <div class="analysis-head">
+        <div>
+          <div class="analysis-title"><h2>AI 合并分析</h2>${analysisBadge(analysis)}</div>
+          <p class="analysis-sub">审核将 ${escapeHtml(source)} 合并到 ${escapeHtml(target)} 的可行性${analysis.model ? ` · ${escapeHtml(analysis.providerLabel || '')} / ${escapeHtml(analysis.model)}` : ''}</p>
+        </div>
+        <div class="analysis-actions">
+          <button class="gl-btn" data-action="openReviewSettings">分析设置</button>
+          ${
+            running
+              ? '<button class="gl-btn danger" data-action="cancelAnalysis">取消分析</button>'
+              : `<button class="gl-btn primary" data-action="analyzeMerge">${icon('sparkle')}${status === 'done' ? '重新分析' : 'AI 分析合并可行性'}</button>`
+          }
+          <button class="gl-btn" data-action="aiMerge" title="使用 AI 执行合并并处理冲突">${icon('merge')}AI 合并</button>
+        </div>
+      </div>
+      <details class="analysis-output"${open ? ' open' : ''}>
+        <summary>
+          <span class="analysis-summary-label">分析过程与结果</span>
+          ${analysisBadge(analysis)}
+          <span class="analysis-chevron">▾</span>
+        </summary>
+        <div class="analysis-body">
+          <div class="analysis-steps" id="analysis-steps">${steps}</div>
+          <details class="analysis-reasoning" id="analysis-reasoning-box"${reasoning ? '' : ' hidden'}>
+            <summary>模型思考过程</summary>
+            <pre id="analysis-reasoning" class="analysis-reasoning-text">${escapeHtml(reasoning)}</pre>
+          </details>
+          <div class="analysis-result-head">最终输出</div>
+          <pre id="analysis-result" class="analysis-result"${analysis.output ? '' : ' data-placeholder="true"'}>${escapeHtml(output)}</pre>
+          ${analysis.error ? `<div class="analysis-error">${escapeHtml(analysis.error)}</div>` : ''}
+        </div>
+      </details>
+    </section>`;
+  }
+
+  function updateAnalysis(analysis) {
+    if (payload == null) return;
+    const previous = payload.analysis;
+    const previousStatus = previous?.status || 'idle';
+    payload.analysis = analysis;
+    const section = document.querySelector('.merge-analysis');
+    if (section == null) return;
+    const details = section.querySelector('details.analysis-output');
+    let open = details?.open;
+    if (previousStatus === 'idle' && analysis.status === 'running') {
+      open = true;
+    }
+    section.outerHTML = analysisHtml(payload, open);
+  }
+
+  function appendAnalysisText(text) {
+    if (!text || payload == null) return;
+    if (payload.analysis == null) payload.analysis = { status: 'running', steps: [], output: '', reasoning: '' };
+    payload.analysis.output = (payload.analysis.output || '') + text;
+    const element = document.getElementById('analysis-result');
+    if (element == null) return;
+    if (element.dataset.placeholder === 'true') {
+      element.textContent = '';
+      delete element.dataset.placeholder;
+    }
+    element.textContent += text;
+  }
+
+  function appendReasoningText(text) {
+    if (!text || payload == null) return;
+    if (payload.analysis == null) payload.analysis = { status: 'running', steps: [], output: '', reasoning: '' };
+    payload.analysis.reasoning = (payload.analysis.reasoning || '') + text;
+    const element = document.getElementById('analysis-reasoning');
+    if (element == null) return;
+    element.textContent += text;
+    const box = document.getElementById('analysis-reasoning-box');
+    if (box != null) box.removeAttribute('hidden');
   }
 
   function summaryHtml(data) {
@@ -242,6 +368,7 @@
         <div class="actions">${actionsHtml(data)}</div>
       </header>
       ${summaryHtml(data)}
+      ${analysisHtml(data)}
       <section class="commit-history">
         <div class="section-head">
           <h2>提交记录</h2>
@@ -343,6 +470,12 @@
     if (message == null) return;
     if (message.type === 'render') {
       render(message.payload);
+    } else if (message.type === 'analysisState') {
+      updateAnalysis(message.analysis);
+    } else if (message.type === 'analysisChunk') {
+      appendAnalysisText(message.text);
+    } else if (message.type === 'analysisReasoningChunk') {
+      appendReasoningText(message.text);
     } else if (message.type === 'error') {
       renderError(message.message);
     } else if (message.type === 'ping') {

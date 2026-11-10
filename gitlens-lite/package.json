@@ -1,8 +1,8 @@
 {
   "name": "gitlens-lite",
   "displayName": "GitLens Lite",
-  "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交/分支详情、合并冲突处理与 AI 提交信息生成。",
-  "version": "1.6.1",
+  "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交/分支详情、合并冲突处理、AI 合并与 AI 提交信息生成。",
+  "version": "1.8.0",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -495,6 +495,12 @@
         "icon": "$(git-merge)"
       },
       {
+        "command": "gitlens-lite.aiMergeBranch",
+        "title": "AI 合并分支到当前分支",
+        "category": "GitLens Lite",
+        "icon": "$(sparkle)"
+      },
+      {
         "command": "gitlens-lite.rebaseBranch",
         "title": "将当前分支变基到此分支",
         "category": "GitLens Lite"
@@ -534,6 +540,12 @@
       {
         "command": "gitlens-lite.openAiSettings",
         "title": "AI 提交信息设置",
+        "category": "GitLens Lite",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "gitlens-lite.openAiReviewSettings",
+        "title": "AI 合并分析设置",
         "category": "GitLens Lite",
         "icon": "$(settings-gear)"
       },
@@ -603,6 +615,10 @@
           "when": "gitlens-lite:hasRepository"
         },
         {
+          "command": "gitlens-lite.aiMergeBranch",
+          "when": "gitlens-lite:hasRepository"
+        },
+        {
           "command": "gitlens-lite.rebaseBranch",
           "when": "gitlens-lite:hasRepository"
         },
@@ -628,6 +644,9 @@
         },
         {
           "command": "gitlens-lite.openAiSettings"
+        },
+        {
+          "command": "gitlens-lite.openAiReviewSettings"
         }
       ],
       "editor/title": [
@@ -767,9 +786,14 @@
           "group": "navigation@3"
         },
         {
+          "command": "gitlens-lite.aiMergeBranch",
+          "when": "view == gitlens-lite.views.branches && gitlens-lite:hasRepository",
+          "group": "navigation@4"
+        },
+        {
           "command": "gitlens-lite.refresh",
           "when": "view == gitlens-lite.views.repositories || view == gitlens-lite.views.commits || view == gitlens-lite.views.branches || view == gitlens-lite.views.remotes || view == gitlens-lite.views.stashes || view == gitlens-lite.views.tags || view == gitlens-lite.views.contributors || view == gitlens-lite.views.fileHistory || view == gitlens-lite.views.lineHistory",
-          "group": "navigation@4"
+          "group": "navigation@5"
         },
         {
           "command": "gitlens-lite.toggleFileBlame",
@@ -834,14 +858,19 @@
           "group": "2_branch@3"
         },
         {
-          "command": "gitlens-lite.rebaseBranch",
+          "command": "gitlens-lite.aiMergeBranch",
           "when": "(viewItem == gitlens-lite.branch || viewItem == gitlens-lite.remoteBranch) && gitlens-lite:hasRepository",
           "group": "2_branch@4"
         },
         {
-          "command": "gitlens-lite.resetBranch",
+          "command": "gitlens-lite.rebaseBranch",
           "when": "(viewItem == gitlens-lite.branch || viewItem == gitlens-lite.remoteBranch) && gitlens-lite:hasRepository",
           "group": "2_branch@5"
+        },
+        {
+          "command": "gitlens-lite.resetBranch",
+          "when": "(viewItem == gitlens-lite.branch || viewItem == gitlens-lite.remoteBranch) && gitlens-lite:hasRepository",
+          "group": "2_branch@6"
         },
         {
           "command": "gitlens-lite.renameBranch",

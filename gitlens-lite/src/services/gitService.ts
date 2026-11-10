@@ -10,7 +10,9 @@ import type {
   GitCommitDetails,
   GitCommitFile,
   GitConflictSide,
+  GitConflictStage,
   GitContributor,
+  GitMergeAnalysisContext,
   GitMergeMode,
   GitMergeState,
   GitOperationResult,
@@ -548,6 +550,73 @@ export class GitRepository {
     };
   }
 
+  async getMergeAnalysisContext(sourceRef: string, targetRef?: string): Promise<GitMergeAnalysisContext | undefined> {
+    const targetBranch = targetRef ?? (await this.getCurrentBranch());
+    if (!targetBranch) return undefined;
+
+    const [baseResult, countsResult, mergeTreeResult, commitsResult, status] = await Promise.all([
+      this._run(['merge-base', targetBranch, sourceRef], { allowFailure: true }),
+      this._run(['rev-list', '--left-right', '--count', `${targetBranch}...${sourceRef}`], { allowFailure: true }),
+      this._run(
+        ['merge-tree', '--write-tree', '--name-only', '--no-messages', targetBranch, sourceRef],
+        { allowFailure: true, timeout: 60_000 },
+      ),
+      this._run(['log', `--format=${CommitLogFormat}`, '-n', '30', `${targetBranch}..${sourceRef}`], {
+        allowFailure: true,
+      }),
+      this.getStatus(),
+    ]);
+
+    const mergeBase = baseResult.ok ? baseResult.stdout.trim() || undefined : undefined;
+    let ahead = 0;
+    let behind = 0;
+    if (countsResult.ok) {
+      const [left, right] = countsResult.stdout.trim().split(/\s+/).map(Number);
+      behind = Number.isFinite(left) ? left! : 0;
+      ahead = Number.isFinite(right) ? right! : 0;
+    }
+
+    const lines = mergeTreeResult.stdout
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(Boolean);
+    const conflicts = mergeTreeResult.ok ? [] : lines.slice(1);
+    const conflictScanError =
+      !mergeTreeResult.ok && conflicts.length === 0 ? mergeTreeResult.stderr.trim() || undefined : undefined;
+
+    let sourceDiffStat = '';
+    let targetDiffStat = '';
+    let sourceDiff = '';
+    if (mergeBase) {
+      const [sourceStatResult, targetStatResult, sourceDiffResult] = await Promise.all([
+        this._run(['diff', '--stat', '--no-color', '--no-ext-diff', mergeBase, sourceRef], { allowFailure: true }),
+        this._run(['diff', '--stat', '--no-color', '--no-ext-diff', mergeBase, targetBranch], { allowFailure: true }),
+        this._run(
+          ['diff', '--no-color', '--no-ext-diff', '--unified=3', mergeBase, sourceRef],
+          { allowFailure: true, maxBuffer: 64 * 1024 * 1024, timeout: 30_000 },
+        ),
+      ]);
+      sourceDiffStat = sourceStatResult.ok ? sourceStatResult.stdout.trim() : '';
+      targetDiffStat = targetStatResult.ok ? targetStatResult.stdout.trim() : '';
+      sourceDiff = sourceDiffResult.ok ? sourceDiffResult.stdout : '';
+    }
+
+    return {
+      targetBranch,
+      sourceBranch: sourceRef,
+      mergeBase,
+      ahead,
+      behind,
+      conflicts: conflicts.sort((a, b) => a.localeCompare(b)),
+      conflictScanError,
+      sourceCommits: commitsResult.ok ? parseCommitLog(commitsResult.stdout) : [],
+      sourceDiffStat,
+      targetDiffStat,
+      sourceDiff,
+      workingTreeChanges: status.length,
+    };
+  }
+
   async resolveConflict(filePath: string, side: GitConflictSide): Promise<GitOperationResult> {
     const state = await this.getMergeState();
     if (state == null) return { ok: false, message: '当前没有进行中的合并' };
@@ -555,14 +624,14 @@ export class GitRepository {
       return { ok: false, message: '该文件不在未解决的冲突列表中' };
     }
 
-    const stages = await this._getConflictStages(filePath);
-    if (stages.size === 0) {
+    const stages = await this.getConflictStages(filePath);
+    if (stages.length === 0) {
       return { ok: false, message: '找不到该文件的冲突版本' };
     }
 
     const stage = side === 'ours' ? 2 : 3;
     let result;
-    if (stages.has(stage)) {
+    if (stages.some(item => item.stage === stage)) {
       result = await this._run(
         ['checkout', side === 'ours' ? '--ours' : '--theirs', '--', filePath],
         { allowFailure: true },
@@ -601,22 +670,23 @@ export class GitRepository {
     return { ok: true, message: '' };
   }
 
-  async commitMerge(): Promise<GitOperationResult> {
+  async commitMerge(message?: string): Promise<GitOperationResult> {
     const state = await this.getMergeState();
     if (state == null) return { ok: false, message: '当前没有进行中的合并' };
     if (state.conflicts.length > 0) {
       return { ok: false, message: `仍有 ${state.conflicts.length} 个文件未解决` };
     }
 
-    const result = await this._run(['commit', '-m', state.proposedMessage], {
+    const commitMessage = message?.trim() ? message : state.proposedMessage;
+    const result = await this._run(['commit', '-m', commitMessage], {
       allowFailure: true,
       timeout: 60_000,
     });
     this.invalidate();
     if (!result.ok) {
-      const message = result.stderr.trim() || result.stdout.trim() || '提交合并失败';
-      Logger.error('GitRepository.commitMerge', `${this.root}: ${message}`);
-      return { ok: false, message };
+      const failure = result.stderr.trim() || result.stdout.trim() || '提交合并失败';
+      Logger.error('GitRepository.commitMerge', `${this.root}: ${failure}`);
+      return { ok: false, message: failure };
     }
     return { ok: true, message: '' };
   }
@@ -635,17 +705,19 @@ export class GitRepository {
     return { ok: true, message: '' };
   }
 
-  private async _getConflictStages(filePath: string): Promise<Set<number>> {
+  async getConflictStages(filePath: string): Promise<GitConflictStage[]> {
     const result = await this._run(['ls-files', '-u', '-z', '--', filePath], { allowFailure: true });
-    const stages = new Set<number>();
+    const stages: GitConflictStage[] = [];
     if (!result.ok) return stages;
 
     for (const entry of result.stdout.split(NullSeparator)) {
       if (!entry) continue;
       const tab = entry.indexOf('\t');
       const meta = (tab === -1 ? entry : entry.slice(0, tab)).split(' ');
-      const stage = Number(meta[2]);
-      if (Number.isFinite(stage)) stages.add(stage);
+      const [mode, sha, rawStage] = meta;
+      const stage = Number(rawStage);
+      if (mode == null || sha == null || !Number.isFinite(stage)) continue;
+      stages.push({ stage, mode, sha });
     }
     return stages;
   }
@@ -679,6 +751,15 @@ export class GitRepository {
     if (mode === 'no-ff') args.push('--no-ff');
     args.push(ref);
     return this._runBranchOperation('mergeBranch', args, '合并分支失败');
+  }
+
+  async mergeBranchForAi(ref: string): Promise<GitOperationResult> {
+    // AI 合并始终生成合并提交，并暂停在提交前，以便统一生成提交信息和处理冲突。
+    return this._runBranchOperation(
+      'mergeBranchForAi',
+      ['merge', '--no-commit', '--no-ff', ref],
+      'AI 合并分支失败',
+    );
   }
 
   async rebaseOnto(ref: string): Promise<GitOperationResult> {

@@ -24,6 +24,12 @@ async function run() {
   assert.ok(api, 'activate 应返回 API');
   assert.ok(api.version, 'API 应包含版本号');
 
+  const registeredCommands = await vscode.commands.getCommands(true);
+  assert.ok(
+    registeredCommands.includes('gitlens-lite.aiMergeBranch'),
+    '应注册 AI 合并命令',
+  );
+
   const repositories = await api.getRepositories();
   assert.equal(repositories.length, 1, '应发现一个 Git 仓库');
   const root = repositories[0].root;
@@ -153,6 +159,16 @@ async function run() {
     '打开 AI 提交信息设置面板',
   );
 
+  await vscode.commands.executeCommand('gitlens-lite.openAiReviewSettings');
+  await waitFor(
+    () =>
+      vscode.window.tabGroups.all
+        .flatMap(group => group.tabs)
+        .some(tab => String(tab.label).includes('AI 合并分析设置')),
+    8000,
+    '打开 AI 合并分析设置',
+  );
+
   const visual = process.env.GITLENS_LITE_VISUAL;
   if (visual) {
     if (visual === 'details') {
@@ -187,9 +203,21 @@ async function run() {
       await vscode.commands.executeCommand('gitlens-lite.openAiSettings');
       await delay(1200);
     }
+    if (visual === 'review') {
+      await vscode.commands.executeCommand('gitlens-lite.openAiReviewSettings');
+      await delay(1200);
+    }
     if (visual === 'conflict') {
       await vscode.commands.executeCommand('gitlens-lite.showMergeConflicts');
       await delay(1200);
+    }
+    if (visual === 'analysis') {
+      await vscode.commands.executeCommand('gitlens-lite.showBranchDetails', {
+        root,
+        branch: 'feature',
+        fullName: 'refs/heads/feature',
+      });
+      await delay(1500);
     }
     if (visual === 'branch') {
       await vscode.commands.executeCommand('gitlens-lite.showBranchDetails', {
@@ -241,7 +269,7 @@ async function run() {
     }
     await delay(500);
     console.log(`VISUAL_READY:${visual}`);
-    await delay(120000);
+    await delay(300000);
   }
 
   console.log('GitLens Lite 集成测试通过');

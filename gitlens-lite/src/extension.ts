@@ -19,6 +19,8 @@ import { GitService } from './services/gitService';
 import { AvatarService } from './services/avatarService';
 import { AiSettingsService } from './services/aiSettings';
 import { AiCommitMessageService } from './services/aiCommitMessage';
+import { AiMergeAnalysisService } from './services/aiMergeAnalysis';
+import { AiMergeService } from './services/aiMerge';
 import { ViewsController } from './views';
 import { HistoryTarget } from './views/historyTarget';
 import { CommitDetailsController } from './webviews/commitDetailsPanel';
@@ -69,11 +71,13 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
 
   const views = new ViewsController();
   const commitDetails = new CommitDetailsController(context.extensionUri);
-  const branchDetails = new BranchDetailsController(context.extensionUri);
-  const conflicts = new MergeConflictsController(context.extensionUri);
   const aiSettings = new AiSettingsService(context);
   const ai = new AiCommitMessageService();
+  const aiAnalysis = new AiMergeAnalysisService();
+  const aiMerge = new AiMergeService();
+  const conflicts = new MergeConflictsController(context.extensionUri, aiSettings, aiMerge);
   const aiSettingsPanel = new AiSettingsPanelController(context.extensionUri, aiSettings);
+  const branchDetails = new BranchDetailsController(context.extensionUri, aiSettings, aiAnalysis);
   const annotations = new AnnotationsController();
   const codeLens = new GitCodeLensProvider();
   const hover = new BlameHoverProvider();

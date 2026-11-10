@@ -1,6 +1,6 @@
 # 验证记录
 
-- 验证时间：2026-11-09
+- 验证时间：2026-11-10
 - 环境：macOS、Visual Studio Code 1.144.0、Node 25.2.1、Git 2.52.0
 - 扩展宿主：`/Applications/Visual Studio Code.app/Contents/MacOS/Code`
 
@@ -10,8 +10,8 @@
 $ npm run compile
 > npm run check-types && node esbuild.mjs
 > tsc -p tsconfig.json --noEmit
-  dist/extension.js      158.2kb
-  dist/extension.js.map  292.3kb
+  dist/extension.js      317.5kb
+  dist/extension.js.map  573.8kb
  Done in ~10ms
 ```
 
@@ -24,8 +24,8 @@ $ npm run compile
 
 ```text
 $ npm run test:unit
-tests 27
-pass 27
+tests 39
+pass 39
 fail 0
 ```
 
@@ -43,7 +43,25 @@ fail 0
 - 合并 `MERGE_MSG` 的 `# Conflicts:` 文件列表与来源分支；
 - AI 默认厂商/模型、Base URL 校验、OpenAI 兼容 URL、提示词；
 - AI 客户端响应解析、代码围栏清理与 HTTP 错误；
-- AI 设置与 SecretStorage 隔离：API Key 只写入 secrets，不进入 globalState。
+- AI 设置与 SecretStorage 隔离：API Key 只写入 secrets，不进入 globalState；
+- 审核设置默认值、合并分析提示词、`结论` 行到 verdict 的解析；
+- 思考程度到各厂商参数的映射；
+- 合并分析 SSE 流式解析（content + reasoning_content）；
+- 标准冲突块、diff3、CRLF、多冲突块的解析与写回；
+- AI 冲突解决响应的块数量/冲突标记校验与代码围栏清理；
+- AI 合并提交信息提示词、固定合并标题与正文规范化；
+- AI 合并请求 mock：冲突解决与合并提交信息两条非流式请求。
+
+## 2.1 AI 合并流程校验
+
+使用真实临时 Git 仓库 + mock 模型响应验证 `AiMergeService`/`GitRepository` 的完整合并链路（临时脚本已清理，不进入打包产物）：
+
+- 文本冲突 + PNG 二进制冲突：`git merge --no-commit --no-ff` 后，扫描得到 1 个文本冲突和 1 个二进制选择项；
+- mock 模型按块返回合并内容，写回 `app.txt` 并 `git add` 成功；
+- 二进制冲突通过 `resolveConflict('logo.png', 'theirs')` 选择合并分支版本；
+- `commitMerge` 生成双父合并提交，提交信息标题为 `Merge branch 'feature' into main`；
+- 可快进但强制 `--no-ff` 的干净合并不产生冲突，扫描为空并可直接生成合并提交信息、提交。
+- 结果：两条流程均通过，退出码 0。
 
 ## 3. 扩展宿主集成测试
 
@@ -68,6 +86,7 @@ Exit code: 0
 | 步骤 | 结果 |
 | --- | --- |
 | 查找并激活 `local.gitlens-lite` | 通过，返回 API 与版本 |
+| 命令注册 | `gitlens-lite.aiMergeBranch` 存在于注册命令列表 |
 | `api.getRepositories()` | 发现 1 个仓库，当前分支 `main` |
 | 打开 `a.txt` | 成功 |
 | `api.getBlame(a.txt)` | 4 行，作者 `Test User`，≥2 个 hunk |
@@ -81,10 +100,13 @@ Exit code: 0
 | `pushBranch` | 将非当前 `feature` 推送到本地裸远程成功 |
 | `showMergeConflicts` | 执行真实 `git merge conflict` 产生冲突后，打开“合并冲突 · main ← conflict”面板 |
 | `openAiSettings` | 打开“AI 提交信息设置”面板 |
+| `openAiReviewSettings` | 打开“AI 合并分析设置”标签页 |
 | `api.getStatus(root)` | 含 `untracked.txt`（untracked） |
 | 未跟踪文件 blame | 返回 `undefined` |
 
 测试启动注意：本机环境带有 `ELECTRON_RUN_AS_NODE=1`，会导致 VS Code 以 Node 模式启动并把工作区当作脚本执行；测试脚本启动前显式删除该环境变量。VS Code 可执行文件路径可通过 `VSCODE_EXECUTABLE` 覆盖。
+
+本次 1.8.0 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 合并命令已注册，`MergeConflictsController` 在扩展激活时完成依赖注入。
 
 ## 4. 可视化验证
 
@@ -102,6 +124,10 @@ Exit code: 0
 - `docs/screenshots/merge-conflicts.png`：合并冲突面板，冲突文件列表、按分支选择的解决按钮、合并编辑器入口、冲突进度与自动生成的合并提交信息。
 - `docs/screenshots/ai-settings.png`：AI 设置面板，厂商/模型/API Key、SecretStorage 说明、提交信息格式与语言。
 - `docs/screenshots/settings-entry.png`：GitLens Lite 视图标题栏的齿轮设置入口。
+- `docs/screenshots/ai-review-settings.png`：AI 设置面板的“合并分析”Tab，审核模型、API Key 状态、独立的思考程度与自定义审核规范。
+- `docs/screenshots/merge-analysis.png`：分支详情的 AI 合并分析区域，分析按钮、分析设置与可展开输出窗口。
+
+AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协议渲染，`media/mergeConflicts.js` 已通过 Node 语法检查，集成测试确认面板可打开。
 
 观察结果：
 
@@ -113,6 +139,9 @@ Exit code: 0
 - 分支详情面板在 1024px 左右宽度下无横向溢出：标题、徽标、操作按钮、摘要卡片与提交行按预期换行；当前分支隐藏切换/合并/变基/重置/删除按钮。
 - 合并冲突面板显示两项冲突，`使用 main` / `使用 conflict` / `合并编辑器` / `标记已解决` 按钮可点击；通过 CDP 验证“使用当前分支”解决后进度从 0/2 更新为 1/2、2/2，提交按钮由禁用变为可用；`git.openMergeEditor` 能打开 VS Code 三方合并编辑器。
 - GitLens Lite 视图标题栏显示齿轮按钮，点击后打开 AI 设置面板；该入口通过稳定的 `view/title` 菜单贡献（容器标题栏按钮为提议 API，未使用）。
+- AI 设置面板 Tab 可切换“AI 提交信息”与“合并分析”，审核设置页显示审核模型、密钥状态、独立思考程度与审核规范。
+- 分支详情合并区域显示 AI 合并分析卡片，包含“分析设置”“AI 分析合并可行性”和可展开的“分析过程与结果”窗口。
+- 通过 CDP 配置本地 mock 分析服务并点击“AI 分析合并可行性”：执行步骤全部完成，流式输出 `结论：需注意`，verdict badge 显示“需注意”，输出窗口自动展开；设置面板 Tab 可在“AI 提交信息”和“合并分析”间切换。
 - AI 设置面板在设置自定义 Base URL、模型、API Key 后保存成功，API Key 输入框清空并显示“已保存”；清除密钥后重新显示“输入 API Key”。
 - 通过 CDP 配置本地 mock OpenAI 兼容服务并点击 SCM“更改”标题栏的 AI 按钮：生成请求只包含已暂存文件 `ai-staged.txt`，`Authorization: Bearer ...` 正确，返回的信息成功写入原生 SCM 提交框（`feat(ai): 测试生成提交信息`）；测试后已清除 mock 密钥。
 
@@ -139,10 +168,10 @@ Exit code: 0
 
 ```text
 $ npm run package
-DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.6.1.vsix (30 files, 1.23 MB)
+DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.8.0.vsix (32 files, 1.58 MB)
 ```
 
-- 打包结果：30 个文件，约 1.23 MB（版本 1.6.1）。
+- 打包结果：32 个文件，约 1.58 MB（版本 1.8.0）。
 - 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。

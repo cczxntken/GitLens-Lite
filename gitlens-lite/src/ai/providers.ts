@@ -4,6 +4,8 @@ export type AiCommitFormat = 'conventional' | 'simple' | 'detailed' | 'custom';
 
 export type AiLanguage = 'zh-CN' | 'en';
 
+export type AiReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'max';
+
 export interface AiProviderDefinition {
   id: AiProviderId;
   label: string;
@@ -21,6 +23,15 @@ export interface AiSettings {
   format: AiCommitFormat;
   customFormat: string;
   language: AiLanguage;
+  reasoningEffort: AiReasoningEffort;
+}
+
+export interface AiReviewSettings {
+  provider: AiProviderId;
+  models: Record<AiProviderId, string>;
+  rules: string;
+  language: AiLanguage;
+  reasoningEffort: AiReasoningEffort;
 }
 
 const ProviderList: AiProviderDefinition[] = [
@@ -91,6 +102,32 @@ export const AiLanguages: ReadonlyArray<{ id: AiLanguage; label: string }> = [
   { id: 'en', label: 'English' },
 ];
 
+export const AiReasoningEfforts: ReadonlyArray<{ id: AiReasoningEffort; label: string; description: string }> = [
+  { id: 'none', label: 'None', description: '不启用额外思考（最快，部分厂商仍会思考）' },
+  { id: 'low', label: 'Low', description: '少量思考，适合简单任务' },
+  { id: 'medium', label: 'Medium', description: '平衡速度与质量' },
+  { id: 'high', label: 'High', description: '更深入的推理，适合复杂审查' },
+  { id: 'max', label: 'Max', description: '最大思考深度，延迟与费用最高' },
+];
+
+export const DefaultReviewRules = [
+  '你是一名资深代码审查与版本管理专家。请评估将源分支合并到目标分支的可行性，并按以下要点审核：',
+  '1. 潜在冲突文件、冲突原因以及解决难度。',
+  '2. 双方改动是否破坏公共接口、数据格式、序列化字段或运行时行为。',
+  '3. 是否可能引入编译、资源加载、性能或平台兼容性回归。',
+  '4. 是否缺少必要的测试、迁移步骤或回滚方案。',
+  '5. 给出明确的合并建议（直接合并 / 先解决冲突 / 先补充测试 / 暂缓合并）。',
+  '',
+  '输出格式：',
+  '结论：安全 | 需注意 | 高风险',
+  '## 冲突分析',
+  '...',
+  '## 风险点',
+  '...',
+  '## 合并建议',
+  '...',
+].join('\n');
+
 export const DefaultCustomFormat = [
   '使用以下格式生成提交信息：',
   '<type>(<scope>): <subject>',
@@ -118,6 +155,10 @@ export function isAiLanguage(value: unknown): value is AiLanguage {
   return value === 'zh-CN' || value === 'en';
 }
 
+export function isAiReasoningEffort(value: unknown): value is AiReasoningEffort {
+  return value === 'none' || value === 'low' || value === 'medium' || value === 'high' || value === 'max';
+}
+
 export function getAiProvider(id: AiProviderId): AiProviderDefinition {
   return ProviderList.find(provider => provider.id === id) ?? ProviderList[0]!;
 }
@@ -134,6 +175,7 @@ export function defaultAiSettings(): AiSettings {
     format: 'conventional',
     customFormat: DefaultCustomFormat,
     language: 'zh-CN',
+    reasoningEffort: 'medium',
   };
 }
 
@@ -156,6 +198,41 @@ export function normalizeAiSettings(value: unknown): AiSettings {
     format: isAiCommitFormat(value.format) ? value.format : defaults.format,
     customFormat: stringValue(value.customFormat, defaults.customFormat),
     language: isAiLanguage(value.language) ? value.language : defaults.language,
+    reasoningEffort: isAiReasoningEffort(value.reasoningEffort) ? value.reasoningEffort : defaults.reasoningEffort,
+  };
+}
+
+export function defaultAiReviewSettings(): AiReviewSettings {
+  const models = {} as Record<AiProviderId, string>;
+  for (const provider of ProviderList) {
+    models[provider.id] = provider.defaultModel;
+  }
+  return {
+    provider: 'deepseek',
+    models,
+    rules: DefaultReviewRules,
+    language: 'zh-CN',
+    reasoningEffort: 'medium',
+  };
+}
+
+export function normalizeAiReviewSettings(value: unknown): AiReviewSettings {
+  const defaults = defaultAiReviewSettings();
+  if (!isRecord(value)) return defaults;
+
+  const storedModels = isRecord(value.models) ? value.models : {};
+  const models = {} as Record<AiProviderId, string>;
+  for (const definition of ProviderList) {
+    const custom = stringValue(storedModels[definition.id], '').trim();
+    models[definition.id] = custom || definition.defaultModel;
+  }
+
+  return {
+    provider: isAiProviderId(value.provider) ? value.provider : defaults.provider,
+    models,
+    rules: stringValue(value.rules, defaults.rules),
+    language: isAiLanguage(value.language) ? value.language : defaults.language,
+    reasoningEffort: isAiReasoningEffort(value.reasoningEffort) ? value.reasoningEffort : defaults.reasoningEffort,
   };
 }
 
@@ -166,10 +243,14 @@ export interface AiRuntimeConfig {
   error?: string;
 }
 
-export function resolveAiRuntimeConfig(settings: AiSettings): AiRuntimeConfig {
-  const definition = getAiProvider(settings.provider);
-  const baseUrl = (definition.customBaseUrl ? settings.customBaseUrl : definition.baseUrl).trim();
-  const model = (settings.models[settings.provider] || definition.defaultModel).trim();
+export function resolveAiProviderConfig(
+  provider: AiProviderId,
+  models: Record<AiProviderId, string>,
+  customBaseUrl: string,
+): AiRuntimeConfig {
+  const definition = getAiProvider(provider);
+  const baseUrl = (definition.customBaseUrl ? customBaseUrl : definition.baseUrl).trim();
+  const model = (models[provider] || definition.defaultModel).trim();
 
   let error: string | undefined;
   if (!baseUrl) {
@@ -181,6 +262,47 @@ export function resolveAiRuntimeConfig(settings: AiSettings): AiRuntimeConfig {
   }
 
   return { definition, baseUrl, model, error };
+}
+
+export function resolveAiRuntimeConfig(settings: AiSettings): AiRuntimeConfig {
+  return resolveAiProviderConfig(settings.provider, settings.models, settings.customBaseUrl);
+}
+
+export function buildReasoningRequest(
+  provider: AiProviderId,
+  effort: AiReasoningEffort,
+): Record<string, unknown> {
+  switch (provider) {
+    case 'deepseek':
+      return effort === 'none'
+        ? { thinking: { type: 'disabled' } }
+        : { thinking: { type: 'enabled' }, reasoning_effort: effort };
+    case 'openai':
+      return { reasoning_effort: effort === 'max' ? 'xhigh' : effort };
+    case 'grok':
+      return { reasoning_effort: effort === 'max' ? 'xhigh' : effort === 'none' ? 'low' : effort };
+    case 'opencodeGo':
+      return { reasoning_effort: effort === 'max' ? 'high' : effort };
+    default:
+      return {};
+  }
+}
+
+export function reasoningInstruction(effort: AiReasoningEffort): string {
+  switch (effort) {
+    case 'none':
+      return 'Keep thinking minimal; answer directly and concisely.';
+    case 'low':
+      return 'Use brief reasoning before answering.';
+    case 'medium':
+      return 'Reason carefully before answering, balancing depth and speed.';
+    case 'high':
+      return 'Reason deeply before answering and verify the important conclusions.';
+    case 'max':
+      return 'Use maximum reasoning depth; verify assumptions and edge cases before answering.';
+    default:
+      return '';
+  }
 }
 
 export function chatCompletionsUrl(baseUrl: string): string {
@@ -225,6 +347,7 @@ export function buildCommitPrompt(settings: AiSettings, staged: StagedChanges): 
     'Return only the final commit message text.',
     'Do not wrap it in code fences, do not use markdown headings, and do not add explanations or prefixes such as "Commit message:".',
     `Write the commit message in ${language}.`,
+    reasoningInstruction(settings.reasoningEffort),
     format,
     'Keep the subject line under 72 characters when possible.',
   ].join('\n');

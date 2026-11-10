@@ -1,8 +1,10 @@
 import {
   AiProviders,
   type AiProviderDefinition,
+  type AiReviewSettings,
   type AiSettings,
 } from '../ai/providers';
+import type { MergeVerdict } from '../ai/mergeAnalysis';
 import { Config } from '../config';
 import { ConfigKeys } from '../constants';
 import { authorInitials, formatDateTime, formatRelativeDate } from '../git/formats';
@@ -16,6 +18,7 @@ import type {
 } from '../git/models';
 import { shortSha } from '../git/parsers';
 import { getWebRemote } from '../git/remote';
+import type { AiMergeChoiceKind } from '../services/aiMerge';
 import type { AiSettingsService } from '../services/aiSettings';
 import type { GitRepository } from '../services/gitService';
 import { getAvatarUrl } from '../services/avatar';
@@ -115,6 +118,26 @@ export interface BranchCommitPayload {
   isMerge: boolean;
 }
 
+export interface MergeAnalysisStepPayload {
+  id: string;
+  label: string;
+  status: 'pending' | 'running' | 'done' | 'error';
+  detail?: string;
+}
+
+export interface MergeAnalysisPayload {
+  status: 'idle' | 'running' | 'done' | 'cancelled' | 'error';
+  steps: MergeAnalysisStepPayload[];
+  output: string;
+  reasoning: string;
+  verdict?: MergeVerdict;
+  error?: string;
+  model?: string;
+  providerLabel?: string;
+  startedAt?: number;
+  finishedAt?: number;
+}
+
 export interface BranchDetailsPayload {
   placement: 'panel';
   root: string;
@@ -144,6 +167,7 @@ export interface BranchDetailsPayload {
     behind: number;
     mergeBase?: string;
   };
+  analysis?: MergeAnalysisPayload;
   tip: {
     subject: string;
     author: string;
@@ -180,6 +204,7 @@ export async function createBranchDetailsPayload(
   commits: readonly GitCommit[],
   metrics: GitBranchMetrics,
   locale: string,
+  analysis?: MergeAnalysisPayload,
 ): Promise<BranchDetailsPayload> {
   const [remoteUrls, remotes] = await Promise.all([repository.getRemoteUrls(), repository.getRemotes()]);
   const hasRemote = getWebRemote(remoteUrls) != null;
@@ -219,6 +244,7 @@ export async function createBranchDetailsPayload(
     hasMore: metrics.totalCommits > commits.length,
     hasRemote,
     hasRemotes: remotes.length > 0,
+    analysis,
     tracking: {
       hasUpstream: branch.upstream != null,
       ahead: branch.ahead,
@@ -238,6 +264,40 @@ export async function createBranchDetailsPayload(
 
 
 
+export type AiMergeStatus = 'running' | 'waiting' | 'ready' | 'committing' | 'error' | 'cancelled';
+
+export interface AiMergeStepPayload {
+  id: string;
+  label: string;
+  status: 'pending' | 'running' | 'done' | 'error';
+  detail?: string;
+}
+
+export interface AiMergeChoicePayload {
+  path: string;
+  kind: AiMergeChoiceKind;
+  reason: string;
+  oursAvailable: boolean;
+  theirsAvailable: boolean;
+  selected?: 'ours' | 'theirs';
+  aiError?: string;
+}
+
+export interface AiMergePayload {
+  status: AiMergeStatus;
+  message: string;
+  source?: string;
+  target?: string;
+  steps: AiMergeStepPayload[];
+  choices: AiMergeChoicePayload[];
+  resolvedText: number;
+  totalText: number;
+  commitMessage?: string;
+  commitMessageFallback?: boolean;
+  commitMessageError?: string;
+  error?: string;
+}
+
 export interface MergeConflictPayload {
   placement: 'panel';
   root: string;
@@ -252,11 +312,13 @@ export interface MergeConflictPayload {
   resolvedCount: number;
   canCommit: boolean;
   proposedMessage: string;
+  aiMerge?: AiMergePayload;
 }
 
 export function createMergeConflictPayload(
   repository: GitRepository,
   state: GitMergeState,
+  aiMerge?: AiMergePayload,
 ): MergeConflictPayload {
   return {
     placement: 'panel',
@@ -270,14 +332,16 @@ export function createMergeConflictPayload(
     resolvedFiles: state.resolvedFiles,
     total: state.conflicts.length + state.resolvedFiles.length,
     resolvedCount: state.resolvedFiles.length,
-    canCommit: state.conflicts.length === 0,
-    proposedMessage: state.proposedMessage,
+    canCommit: state.conflicts.length === 0 && (aiMerge == null || aiMerge.status === 'ready'),
+    proposedMessage: aiMerge?.status === 'ready' && aiMerge.commitMessage ? aiMerge.commitMessage : state.proposedMessage,
+    aiMerge,
   };
 }
 
 
-export interface AiSettingsPayload {
+export interface AiSettingsPanelPayload {
   placement: 'panel';
+  activeTab: 'general' | 'review';
   providers: Array<{
     id: AiProviderDefinition['id'];
     label: string;
@@ -287,12 +351,23 @@ export interface AiSettingsPayload {
     apiKeyUrl: string;
     customBaseUrl?: boolean;
   }>;
-  settings: AiSettings;
-  apiKeyStates: Record<string, boolean>;
+  general: {
+    settings: AiSettings;
+    apiKeyStates: Record<string, boolean>;
+  };
+  review: {
+    settings: AiReviewSettings;
+    apiKeyStates: Record<string, boolean>;
+    customBaseUrl: string;
+  };
 }
 
-export async function createAiSettingsPayload(settingsService: AiSettingsService): Promise<AiSettingsPayload> {
-  const settings = settingsService.getSettings();
+export async function createAiSettingsPayload(
+  settingsService: AiSettingsService,
+  activeTab: 'general' | 'review',
+): Promise<AiSettingsPanelPayload> {
+  const general = settingsService.getSettings();
+  const review = settingsService.getReviewSettings();
   const entries = await Promise.all(
     AiProviders.map(async provider => [provider.id, await settingsService.hasApiKey(provider.id)] as const),
   );
@@ -300,6 +375,7 @@ export async function createAiSettingsPayload(settingsService: AiSettingsService
 
   return {
     placement: 'panel',
+    activeTab,
     providers: AiProviders.map(provider => ({
       id: provider.id,
       label: provider.label,
@@ -309,7 +385,7 @@ export async function createAiSettingsPayload(settingsService: AiSettingsService
       apiKeyUrl: provider.apiKeyUrl,
       customBaseUrl: provider.customBaseUrl,
     })),
-    settings,
-    apiKeyStates,
+    general: { settings: general, apiKeyStates },
+    review: { settings: review, apiKeyStates, customBaseUrl: general.customBaseUrl },
   };
 }

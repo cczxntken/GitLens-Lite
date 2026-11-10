@@ -1,13 +1,17 @@
 import type { ExtensionContext } from 'vscode';
 import {
+  normalizeAiReviewSettings,
   normalizeAiSettings,
+  resolveAiProviderConfig,
   resolveAiRuntimeConfig,
   type AiProviderId,
+  type AiReviewSettings,
   type AiRuntimeConfig,
   type AiSettings,
 } from '../ai/providers';
 
 const SettingsKey = 'gitlens-lite.ai.settings';
+const ReviewSettingsKey = 'gitlens-lite.ai.review';
 const ApiKeyPrefix = 'gitlens-lite.ai.apiKey.';
 
 export class AiSettingsService {
@@ -25,6 +29,21 @@ export class AiSettingsService {
 
   getRuntimeConfig(settings: AiSettings): AiRuntimeConfig {
     return resolveAiRuntimeConfig(settings);
+  }
+
+  getReviewSettings(): AiReviewSettings {
+    return normalizeAiReviewSettings(this._context.globalState.get(ReviewSettingsKey));
+  }
+
+  async saveReviewSettings(value: AiReviewSettings): Promise<AiReviewSettings> {
+    const settings = normalizeAiReviewSettings(value);
+    await this._context.globalState.update(ReviewSettingsKey, settings);
+    return settings;
+  }
+
+  getReviewRuntimeConfig(settings: AiReviewSettings): AiRuntimeConfig {
+    const general = this.getSettings();
+    return resolveAiProviderConfig(settings.provider, settings.models, general.customBaseUrl);
   }
 
   async getApiKey(provider: AiProviderId): Promise<string | undefined> {

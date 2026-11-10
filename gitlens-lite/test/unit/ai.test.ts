@@ -3,12 +3,28 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { test } from 'node:test';
 import {
   buildCommitPrompt,
+  buildReasoningRequest,
   chatCompletionsUrl,
+  defaultAiReviewSettings,
+  normalizeAiReviewSettings,
   normalizeAiSettings,
+  resolveAiProviderConfig,
   resolveAiRuntimeConfig,
   type AiSettings,
 } from '../../src/ai/providers';
+import { buildMergeReviewPrompt, parseMergeVerdict } from '../../src/ai/mergeAnalysis';
+import {
+  applyMergeResolutions,
+  buildMergeCommitPrompt,
+  buildMergeResolutionPrompt,
+  normalizeMergeCommitMessage,
+  parseMergeConflictFile,
+  parseMergeResolutionResponse,
+} from '../../src/ai/mergeResolution';
 import { AiCommitMessageService, AiGenerationError } from '../../src/services/aiCommitMessage';
+import { AiMergeAnalysisService } from '../../src/services/aiMergeAnalysis';
+import { AiMergeResolverService } from '../../src/services/aiMergeResolver';
+import type { GitMergeAnalysisContext } from '../../src/git/models';
 import { AiSettingsService } from '../../src/services/aiSettings';
 import type { ExtensionContext } from 'vscode';
 
@@ -42,13 +58,68 @@ async function listen(handler: (request: IncomingMessage, response: ServerRespon
   };
 }
 
-test('normalizeAiSettings 提供默认厂商、模型与格式', () => {
+test('normalizeAiSettings 提供默认厂商、模型、格式与思考程度', () => {
   const settings = normalizeAiSettings(undefined);
   assert.equal(settings.provider, 'deepseek');
   assert.equal(settings.models.deepseek, 'deepseek-flash');
   assert.equal(settings.models.openai, 'gpt-5.4-mini');
   assert.equal(settings.format, 'conventional');
   assert.equal(settings.language, 'zh-CN');
+  assert.equal(settings.reasoningEffort, 'medium');
+});
+
+test('合并分析设置与审核规范默认值', () => {
+  const review = defaultAiReviewSettings();
+  assert.equal(review.provider, 'deepseek');
+  assert.equal(review.reasoningEffort, 'medium');
+  assert.match(review.rules, /结论：安全/);
+  const normalized = normalizeAiReviewSettings({
+    provider: 'openai',
+    models: { openai: 'review-model' },
+    rules: '自定义规则',
+    reasoningEffort: 'high',
+  });
+  assert.equal(normalized.provider, 'openai');
+  assert.equal(normalized.models.openai, 'review-model');
+  assert.equal(normalized.rules, '自定义规则');
+  assert.equal(normalized.reasoningEffort, 'high');
+});
+
+test('思考程度映射到厂商参数', () => {
+  assert.deepEqual(buildReasoningRequest('deepseek', 'none'), { thinking: { type: 'disabled' } });
+  assert.deepEqual(buildReasoningRequest('deepseek', 'high'), {
+    thinking: { type: 'enabled' },
+    reasoning_effort: 'high',
+  });
+  assert.deepEqual(buildReasoningRequest('openai', 'max'), { reasoning_effort: 'xhigh' });
+  assert.deepEqual(buildReasoningRequest('grok', 'none'), { reasoning_effort: 'low' });
+  assert.deepEqual(buildReasoningRequest('custom', 'high'), {});
+});
+
+test('合并分析提示词与结论解析', () => {
+  const review = defaultAiReviewSettings();
+  review.rules = '重点检查资源加载。';
+  const context: GitMergeAnalysisContext = {
+    targetBranch: 'main',
+    sourceBranch: 'feature',
+    mergeBase: 'a'.repeat(40),
+    ahead: 2,
+    behind: 1,
+    conflicts: ['src/a.ts'],
+    sourceCommits: [],
+    sourceDiffStat: ' src/a.ts | 2 ++',
+    targetDiffStat: '',
+    sourceDiff: '+changed',
+    workingTreeChanges: 0,
+  };
+  const prompt = buildMergeReviewPrompt(review, 'high', context);
+  assert.match(prompt.system, /重点检查资源加载/);
+  assert.match(prompt.system, /逻辑思维|Reason deeply|verify/i);
+  assert.match(prompt.user, /src\/a\.ts/);
+  assert.match(prompt.user, /ahead: 2|Source commits not in target \(ahead\): 2/);
+  assert.equal(parseMergeVerdict('结论：安全\n## 冲突分析'), 'safe');
+  assert.equal(parseMergeVerdict('**结论**：需注意'), 'caution');
+  assert.equal(parseMergeVerdict('ConclUsion: risky'), 'risky');
 });
 
 test('resolveAiRuntimeConfig 校验自定义 Base URL', () => {
@@ -113,6 +184,54 @@ test('AiCommitMessageService 解析 OpenAI 兼容响应并清理代码围栏', a
   }
 });
 
+test('AiMergeAnalysisService 解析流式分析内容与思考过程', async () => {
+  const server = await listen((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.write(
+      `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: '先检查冲突文件。' } }] })}\n\n`,
+    );
+    response.write(
+      `data: ${JSON.stringify({ choices: [{ delta: { content: '结论：需注意\n## 冲突分析\n' } }] })}\n\n`,
+    );
+    response.write(
+      `data: ${JSON.stringify({ choices: [{ delta: { content: '需要先解决 src/a.ts。' } }] })}\n\n`,
+    );
+    response.end('data: [DONE]\n\n');
+  });
+
+  try {
+    const review = defaultAiReviewSettings();
+    review.provider = 'custom';
+    review.models.custom = 'review-model';
+    const config = resolveAiProviderConfig('custom', review.models, server.baseUrl);
+    const context: GitMergeAnalysisContext = {
+      targetBranch: 'main',
+      sourceBranch: 'feature',
+      mergeBase: 'a'.repeat(40),
+      ahead: 1,
+      behind: 1,
+      conflicts: ['src/a.ts'],
+      sourceCommits: [],
+      sourceDiffStat: ' src/a.ts | 1 +',
+      targetDiffStat: '',
+      sourceDiff: '+changed',
+      workingTreeChanges: 0,
+    };
+    const chunks: string[] = [];
+    const reasoningChunks: string[] = [];
+    const service = new AiMergeAnalysisService();
+    const result = await service.analyze(review, 'high', config, 'test-key', context, {
+      onChunk: text => chunks.push(text),
+      onReasoning: text => reasoningChunks.push(text),
+    });
+    assert.equal(result, '结论：需注意\n## 冲突分析\n需要先解决 src/a.ts。');
+    assert.equal(chunks.join(''), result);
+    assert.equal(reasoningChunks.join(''), '先检查冲突文件。');
+  } finally {
+    await server.close();
+  }
+});
+
 test('AiSettingsService 把 API Key 存入 SecretStorage 而不是 globalState', async () => {
   const secrets = new Map<string, string>();
   const state = new Map<string, unknown>();
@@ -163,6 +282,170 @@ test('AiCommitMessageService 将 HTTP 错误转换为可读异常', async () => 
       () => service.generate(settings, config, 'bad-key', staged),
       (error: unknown) => error instanceof AiGenerationError && error.kind === 'request' && /invalid api key/.test(error.message),
     );
+  } finally {
+    await server.close();
+  }
+});
+
+test('解析并应用标准冲突块', () => {
+  const text = 'line a\n<<<<<<< HEAD\nours 1\n=======\ntheirs 1\n>>>>>>> feature\nline b\n';
+  const parsed = parseMergeConflictFile(text);
+  assert.ok(parsed != null);
+  assert.equal(parsed!.blocks.length, 1);
+  assert.equal(parsed!.blocks[0]!.ours, 'ours 1');
+  assert.equal(parsed!.blocks[0]!.theirs, 'theirs 1');
+  assert.equal(parsed!.blocks[0]!.base, undefined);
+  assert.equal(parsed!.blocks[0]!.contextBefore, 'line a');
+  assert.equal(parsed!.blocks[0]!.contextAfter, 'line b\n');
+
+  const merged = applyMergeResolutions(parsed!, ['ours 1\ntheirs 1']);
+  assert.equal(merged, 'line a\nours 1\ntheirs 1\nline b\n');
+});
+
+test('解析 diff3 冲突块并保留 base 内容', () => {
+  const text =
+    'x\n<<<<<<< HEAD\nours\n||||||| base\nancestor\n=======\ntheirs\n>>>>>>> feature\ny\n';
+  const parsed = parseMergeConflictFile(text);
+  assert.ok(parsed != null);
+  assert.equal(parsed!.blocks.length, 1);
+  assert.equal(parsed!.blocks[0]!.base, 'ancestor');
+  assert.equal(applyMergeResolutions(parsed!, ['merged']), 'x\nmerged\ny\n');
+});
+
+test('CRLF 冲突文件按原始换行符写回', () => {
+  const text = 'a\r\n<<<<<<< HEAD\r\nours\r\n=======\r\ntheirs\r\n>>>>>>> f\r\nb\r\n';
+  const parsed = parseMergeConflictFile(text);
+  assert.ok(parsed != null);
+  assert.equal(parsed!.eol, '\r\n');
+  assert.equal(applyMergeResolutions(parsed!, ['merged']), 'a\r\nmerged\r\nb\r\n');
+});
+
+test('多冲突块与非法结果校验', () => {
+  const text =
+    '<<<<<<< HEAD\none\n=======\ntwo\n>>>>>>> f\nmiddle\n<<<<<<< HEAD\nthree\n=======\nfour\n>>>>>>> f\n';
+  const parsed = parseMergeConflictFile(text);
+  assert.ok(parsed != null);
+  assert.equal(parsed!.blocks.length, 2);
+  assert.equal(applyMergeResolutions(parsed!, ['1+2', '3+4']), '1+2\nmiddle\n3+4\n');
+  assert.throws(() => applyMergeResolutions(parsed!, ['<<<<<<< HEAD\nx\n>>>>>>> f']));
+  assert.equal(parseMergeConflictFile('no conflict here\n'), undefined);
+  assert.equal(parseMergeConflictFile('<<<<<<< HEAD\nbroken\n'), undefined);
+});
+
+test('冲突解决响应解析要求每个块且拒绝冲突标记', () => {
+  const response = [
+    '===AI-MERGE-BLOCK 1===',
+    'merged 1',
+    '===AI-MERGE-END 1===',
+    '===AI-MERGE-BLOCK 2===',
+    'merged 2',
+    '===AI-MERGE-END 2===',
+  ].join('\n');
+  assert.deepEqual(parseMergeResolutionResponse(response, 2), ['merged 1', 'merged 2']);
+  assert.equal(parseMergeResolutionResponse(response, 3), undefined);
+
+  const unresolved = [
+    '===AI-MERGE-BLOCK 1===',
+    '<<<<<<< HEAD',
+    'x',
+    '>>>>>>> f',
+    '===AI-MERGE-END 1===',
+  ].join('\n');
+  assert.equal(parseMergeResolutionResponse(unresolved, 1), undefined);
+
+  const fenced = ['```', response, '```'].join('\n');
+  assert.deepEqual(parseMergeResolutionResponse(fenced, 2), ['merged 1', 'merged 2']);
+});
+
+test('冲突解决提示词包含分支、文件、双方内容与自定义规则', () => {
+  const review = defaultAiReviewSettings();
+  review.rules = '保留所有日志字段。';
+  const parsed = parseMergeConflictFile('<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> f\n');
+  assert.ok(parsed != null);
+  const prompt = buildMergeResolutionPrompt(review, 'high', {
+    path: 'src/config.ts',
+    targetBranch: 'main',
+    sourceBranch: 'feature',
+    parsed: parsed!,
+    sourceCommits: ['abc123 add config'],
+  });
+  assert.match(prompt.system, /保留所有日志字段/);
+  assert.match(prompt.system, /===AI-MERGE-BLOCK 1===/);
+  assert.match(prompt.user, /src\/config\.ts/);
+  assert.match(prompt.user, /main/);
+  assert.match(prompt.user, /feature/);
+  assert.match(prompt.user, /ours/);
+  assert.match(prompt.user, /theirs/);
+});
+
+test('合并提交信息提示词与规范化', () => {
+  const review = defaultAiReviewSettings();
+  const prompt = buildMergeCommitPrompt(review, 'medium', staged, {
+    targetBranch: 'main',
+    sourceBranch: 'feature',
+    mergeBase: 'a'.repeat(40),
+    aiResolved: [{ path: 'src/a.ts', blocks: 2 }],
+    chosen: [{ path: 'logo.png', side: 'theirs', reason: '二进制文件' }],
+    sourceCommits: ['abc123 add feature'],
+  });
+  assert.match(prompt.system, /Merge branch 'feature' into main/);
+  assert.match(prompt.user, /src\/a\.ts/);
+  assert.match(prompt.user, /logo\.png/);
+
+  const normalized = normalizeMergeCommitMessage(
+    "```\nMerge branch 'feature' into main\n\n- 合并支付配置\n- 使用远端 logo\n```",
+    'feature',
+    'main',
+  );
+  assert.equal(normalized, "Merge branch 'feature' into main\n\n- 合并支付配置\n- 使用远端 logo");
+  assert.equal(normalizeMergeCommitMessage(' Merge branch \'feature\' into main ', 'feature', 'main'), "Merge branch 'feature' into main");
+});
+
+test('AiMergeResolverService 解析冲突结果并生成合并提交信息', async () => {
+  const requests: Array<{ system: string; user: string }> = [];
+  const server = await listen((request, response) => {
+    let body = '';
+    request.on('data', chunk => {
+      body += chunk;
+    });
+    request.on('end', () => {
+      const payload = JSON.parse(body) as { messages: Array<{ content: string }> };
+      requests.push({ system: payload.messages[0]!.content, user: payload.messages[1]!.content });
+      const isCommit = payload.messages[0]!.content.includes('merge commit message');
+      const content = isCommit
+        ? "Merge branch 'feature' into main\n\n- 合并支付配置\n- 解决冲突"
+        : '===AI-MERGE-BLOCK 1===\nmerged content\n===AI-MERGE-END 1===';
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ choices: [{ message: { content } }] }));
+    });
+  });
+
+  try {
+    const settings = defaultAiReviewSettings();
+    settings.provider = 'custom';
+    settings.models.custom = 'test-model';
+    settings.rules = '保留公共接口。';
+    const config = resolveAiProviderConfig('custom', settings.models, server.baseUrl);
+    const parsed = parseMergeConflictFile('<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> f\n');
+    assert.ok(parsed != null);
+    const service = new AiMergeResolverService();
+
+    const resolutions = await service.resolveConflicts(settings, 'medium', config, 'sk-test', {
+      path: 'src/a.ts',
+      targetBranch: 'main',
+      sourceBranch: 'feature',
+      parsed: parsed!,
+    });
+    assert.deepEqual(resolutions, ['merged content']);
+
+    const message = await service.generateCommitMessage(settings, 'medium', config, 'sk-test', staged, {
+      targetBranch: 'main',
+      sourceBranch: 'feature',
+      aiResolved: [{ path: 'src/a.ts', blocks: 1 }],
+      chosen: [],
+    });
+    assert.equal(message, "Merge branch 'feature' into main\n\n- 合并支付配置\n- 解决冲突");
+    assert.equal(requests.length, 2);
   } finally {
     await server.close();
   }

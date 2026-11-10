@@ -559,7 +559,7 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     const config = services.aiSettings.getRuntimeConfig(settings);
     if (config.error) {
       const action = await window.showWarningMessage(`GitLens Lite: ${config.error}`, '打开 AI 设置');
-      if (action === '打开 AI 设置') await services.aiSettingsPanel.show();
+      if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
       return;
     }
 
@@ -569,7 +569,7 @@ export function registerCommands(dependencies: CommandServices): Disposable {
         `GitLens Lite: 尚未配置 ${config.definition.label} 的 API Key。`,
         '打开 AI 设置',
       );
-      if (action === '打开 AI 设置') await services.aiSettingsPanel.show();
+      if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
       return;
     }
 
@@ -594,7 +594,7 @@ export function registerCommands(dependencies: CommandServices): Disposable {
         `GitLens Lite: 生成提交信息失败：${truncateText(detail, 500)}`,
         '打开 AI 设置',
       );
-      if (action === '打开 AI 设置') await services.aiSettingsPanel.show();
+      if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
     }
   });
 
@@ -969,6 +969,74 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     return true;
   });
 
+  register(Commands.aiMergeBranch, async arg => {
+    if (!ensureTrusted('使用 AI 合并分支')) return false;
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return false;
+
+    const current = await repository.getCurrentBranch();
+    if (!requireCurrentBranch(current)) return false;
+    const branch = await chooseBranch(repository, args, `选择要 AI 合并到 ${current} 的分支`, {
+      excludeCurrent: true,
+    });
+    if (branch == null) return false;
+    if (branch.isCurrent) {
+      void window.showInformationMessage('GitLens Lite: 不能把当前分支合并到自身。');
+      return false;
+    }
+
+    const mergeState = await repository.getMergeState();
+    if (mergeState != null) {
+      void window.showWarningMessage('GitLens Lite: 当前已有进行中的合并，请先完成或放弃合并。');
+      await services.conflicts.show(repository.root);
+      return false;
+    }
+
+    const trackedChanges = (await repository.getStatus()).filter(
+      file => file.status !== 'untracked' && file.status !== 'ignored',
+    );
+    if (trackedChanges.length > 0) {
+      void window.showWarningMessage(
+        `GitLens Lite: 工作区有 ${trackedChanges.length} 个未提交的更改。请先提交或暂存后再执行 AI 合并。`,
+      );
+      return false;
+    }
+
+    const metrics = await repository.getBranchMetrics(branch.name, current);
+    if (metrics.aheadOfCurrent === 0) {
+      void window.showInformationMessage(`GitLens Lite: “${branch.name}” 没有需要合并到 “${current}” 的提交。`);
+      return false;
+    }
+
+    const reviewSettings = services.aiSettings.getReviewSettings();
+    const config = services.aiSettings.getReviewRuntimeConfig(reviewSettings);
+    if (config.error) {
+      const action = await window.showWarningMessage(`GitLens Lite: ${config.error}`, '打开分析设置');
+      if (action === '打开分析设置') await commands.executeCommand(Commands.openAiReviewSettings);
+      return false;
+    }
+    const apiKey = await services.aiSettings.getApiKey(reviewSettings.provider);
+    if (apiKey == null) {
+      const action = await window.showWarningMessage(
+        `GitLens Lite: 尚未配置 ${config.definition.label} 的 API Key。`,
+        '打开分析设置',
+      );
+      if (action === '打开分析设置') await commands.executeCommand(Commands.openAiReviewSettings);
+      return false;
+    }
+
+    const confirmed = await window.showWarningMessage(
+      `将 “${branch.name}” AI 合并到 “${current}”？\n\n将使用 --no-ff 生成合并提交；文本冲突由 AI 精准合并，图片、模型等非文本冲突会请你选择版本，最后生成合并提交信息，确认后提交。`,
+      { modal: true },
+      '开始 AI 合并',
+    );
+    if (confirmed !== '开始 AI 合并') return false;
+
+    await services.conflicts.startAiMerge(repository, branch.name);
+    return true;
+  });
+
   register(Commands.rebaseBranch, async arg => {
     if (!ensureTrusted('变基分支')) return false;
     const args = readArgs(arg);
@@ -1245,7 +1313,11 @@ export function registerCommands(dependencies: CommandServices): Disposable {
   });
 
   register(Commands.openAiSettings, async () => {
-    await services.aiSettingsPanel.show();
+    await services.aiSettingsPanel.show('general');
+  });
+
+  register(Commands.openAiReviewSettings, async () => {
+    await services.aiSettingsPanel.show('review');
   });
 
   register(Commands.openSettings, async () => {

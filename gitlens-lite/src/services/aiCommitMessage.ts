@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { CancellationToken } from 'vscode';
 import {
   buildCommitPrompt,
+  buildReasoningRequest,
   chatCompletionsUrl,
   type AiRuntimeConfig,
   type AiSettings,
@@ -9,7 +10,7 @@ import {
 } from '../ai/providers';
 
 const RequestTimeout = 60_000;
-const UserAgent = 'gitlens-lite/1.6.1';
+const UserAgent = 'gitlens-lite/1.8.0';
 
 export type AiErrorKind = 'config' | 'request' | 'response' | 'cancelled';
 
@@ -125,6 +126,7 @@ export class AiCommitMessageService {
             { role: 'user', content: prompt.user },
           ],
           stream: false,
+          ...buildReasoningRequest(settings.provider, settings.reasoningEffort),
         }),
         signal: controller.signal,
       });
