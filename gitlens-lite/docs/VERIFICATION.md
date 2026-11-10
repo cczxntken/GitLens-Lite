@@ -57,6 +57,7 @@ Exit code: 0
 - `main` 分支：first commit、second commit、tag `v1.0`；
 - `feature` 分支：feature commit；
 - `main` 上 main commit + merge feature；
+- `origin` 指向 `.tmp-remote.git` 本地裸仓库，`main` 与 `feature` 已推送并设置上游；
 - 未跟踪文件 `untracked.txt`。
 
 测试步骤与实际结果：
@@ -73,6 +74,8 @@ Exit code: 0
 | `diffWithPrevious` | 通过 `gitlens-lite:` 虚拟文档打开 `a.txt` diff 标签页 |
 | `showCommitDetails` | 打开标题为 `shortSha · subject` 的面板 |
 | `showBranchDetails` | 打开标题为 `feature · 分支` 的面板 |
+| `pullBranch` | 当前 `main` 已设置上游，拉取成功 |
+| `pushBranch` | 将非当前 `feature` 推送到本地裸远程成功 |
 | `api.getStatus(root)` | 含 `untracked.txt`（untracked） |
 | 未跟踪文件 blame | 返回 `undefined` |
 
@@ -90,7 +93,7 @@ Exit code: 0
 - `docs/screenshots/worktree-files.png`：仓库视图的工作区更改文件行，文件名在前、路径在后，M/U 由 Git 装饰显示。
 - `docs/screenshots/history-more.png`：文件/行历史首次加载 10 条及底部“加载更多”节点。
 - `docs/screenshots/commit-details.png`：提交详情面板，作者卡片、哈希复制、统计、文件列表、父提交/提交者信息。
-- `docs/screenshots/branch-details.png`：分支详情面板，分支徽标、操作按钮、上游跟踪、相对当前分支、最新提交、提交总数与提交记录。
+- `docs/screenshots/branch-details.png`：当前分支详情面板，分支徽标、拉取/推送/获取远程更新按钮、上游跟踪、最新提交、提交总数与提交记录。
 
 观察结果：
 
@@ -124,10 +127,10 @@ Exit code: 0
 
 ```text
 $ npm run package
-DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.3.0.vsix (23 files, 919.04 KB)
+DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.4.0.vsix (23 files, 924.63 KB)
 ```
 
-- 打包结果：23 个文件，约 919 KB（版本 1.3.0）。
+- 打包结果：23 个文件，约 925 KB（版本 1.4.0）。
 - 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。

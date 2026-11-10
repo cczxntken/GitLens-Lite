@@ -118,6 +118,7 @@ export interface BranchDetailsPayload {
   loadedCommits: number;
   hasMore: boolean;
   hasRemote: boolean;
+  hasRemotes: boolean;
   tracking: {
     hasUpstream: boolean;
     ahead: number;
@@ -167,7 +168,7 @@ export async function createBranchDetailsPayload(
   metrics: GitBranchMetrics,
   locale: string,
 ): Promise<BranchDetailsPayload> {
-  const remoteUrls = await repository.getRemoteUrls();
+  const [remoteUrls, remotes] = await Promise.all([repository.getRemoteUrls(), repository.getRemotes()]);
   const hasRemote = getWebRemote(remoteUrls) != null;
   const tipCommit = commits[0];
   const tip = tipCommit
@@ -204,6 +205,7 @@ export async function createBranchDetailsPayload(
     loadedCommits: commits.length,
     hasMore: metrics.totalCommits > commits.length,
     hasRemote,
+    hasRemotes: remotes.length > 0,
     tracking: {
       hasUpstream: branch.upstream != null,
       ahead: branch.ahead,

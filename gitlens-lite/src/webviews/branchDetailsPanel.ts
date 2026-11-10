@@ -177,6 +177,14 @@ export class BranchDetailsController implements Disposable {
         }
         break;
       }
+      case 'pull':
+        await commands.executeCommand(Commands.pullBranch, args);
+        await this._send();
+        break;
+      case 'push':
+        await commands.executeCommand(Commands.pushBranch, args);
+        await this._send();
+        break;
       case 'merge':
         await commands.executeCommand(Commands.mergeBranch, args);
         await this._send();

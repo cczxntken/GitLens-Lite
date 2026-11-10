@@ -454,6 +454,22 @@ export class GitRepository {
     );
   }
 
+  async pullCurrent(): Promise<GitOperationResult> {
+    return this._runBranchOperation('pullCurrent', ['pull', '--no-edit'], '拉取分支失败', 120_000);
+  }
+
+  async pushBranch(
+    localName: string,
+    remote: string,
+    remoteBranch: string | undefined,
+    setUpstream: boolean,
+  ): Promise<GitOperationResult> {
+    const args = ['push'];
+    if (setUpstream) args.push('--set-upstream');
+    args.push(remote, remoteBranch != null ? `${localName}:${remoteBranch}` : localName);
+    return this._runBranchOperation('pushBranch', args, '推送分支失败', 120_000);
+  }
+
   async mergeBranch(ref: string, mode: GitMergeMode): Promise<GitOperationResult> {
     const args = ['merge', '--no-edit'];
     if (mode === 'ff-only') args.push('--ff-only');

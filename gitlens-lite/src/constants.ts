@@ -24,6 +24,8 @@ export const Commands = {
   openCommitFile: 'gitlens-lite.openCommitFile',
   checkoutBranch: 'gitlens-lite.checkoutBranch',
   copyBranchName: 'gitlens-lite.copyBranchName',
+  pullBranch: 'gitlens-lite.pullBranch',
+  pushBranch: 'gitlens-lite.pushBranch',
   mergeBranch: 'gitlens-lite.mergeBranch',
   rebaseBranch: 'gitlens-lite.rebaseBranch',
   resetBranch: 'gitlens-lite.resetBranch',

@@ -98,6 +98,20 @@ async function run() {
     '打开分支详情面板',
   );
 
+  // 分支同步命令（本地裸仓库远程，验证 pull/push 走 GitService 而非终端）
+  const pullResult = await vscode.commands.executeCommand('gitlens-lite.pullBranch', {
+    root,
+    branch: 'main',
+    fullName: 'refs/heads/main',
+  });
+  assert.equal(pullResult, true, '拉取当前分支应成功');
+  const pushResult = await vscode.commands.executeCommand('gitlens-lite.pushBranch', {
+    root,
+    branch: 'feature',
+    fullName: 'refs/heads/feature',
+  });
+  assert.equal(pushResult, true, '推送分支应成功');
+
   // 状态栏与文件历史视图不应抛错
   await vscode.commands.executeCommand('gitlens-lite.refresh');
   await delay(500);
@@ -133,8 +147,8 @@ async function run() {
     if (visual === 'branch') {
       await vscode.commands.executeCommand('gitlens-lite.showBranchDetails', {
         root,
-        branch: 'feature',
-        fullName: 'refs/heads/feature',
+        branch: 'main',
+        fullName: 'refs/heads/main',
       });
       await delay(1200);
     }

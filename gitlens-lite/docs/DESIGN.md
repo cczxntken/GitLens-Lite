@@ -28,7 +28,7 @@ gitlens-lite/
 │   ├── annotations/
 │   │   ├── annotationsController.ts  # 行尾/追溯列/热力图/变更
 │   │   └── colors.ts                 # 十六进制插值
-│   ├── commands/index.ts         # 30 条命令
+│   ├── commands/index.ts         # 32 条命令
 │   ├── features/
 │   │   ├── statusBar.ts
 │   │   ├── hover.ts
@@ -70,7 +70,7 @@ activate()
  ├─ new GitCodeLensProvider()        languages.registerCodeLensProvider
  ├─ new BlameHoverProvider()         languages.registerHoverProvider
  ├─ new GitContentProvider()         注册 gitlens-lite: scheme
- ├─ registerCommands()               30 条命令
+ ├─ registerCommands()               32 条命令
  ├─ 事件接线：保存/切换编辑器/配置/仓库变化/工作区变化
  └─ 返回 GitLensLiteApi（供集成测试）
 ```
@@ -176,7 +176,7 @@ activate()
 
 - `repositories`：仓库根 → 工作区更改/最近提交分组。
 - `commits`：仓库（多根时）→ 当前分支分组 → 提交 → 文件。
-- `branches`：目录树或平铺；可显示远程分支。点击分支打开“分支详情”面板；当前分支、普通本地分支与远程分支使用不同 `contextValue`，驱动合并、变基、重置、重命名、删除等右键菜单。
+- `branches`：目录树或平铺；可显示远程分支。点击分支打开“分支详情”面板；当前分支、普通本地分支与远程分支使用不同 `contextValue`，驱动拉取、推送、合并、变基、重置、重命名、删除等右键菜单。分支视图标题栏提供拉取/推送/合并入口。
 - `remotes`：远程 → 远程分支 → 提交。
 - `stashes` / `tags` / `contributors`：对应实体 → 文件/提交。
 - `fileHistory`：活动文件 → 提交 → 文件。
@@ -210,16 +210,18 @@ activate()
 
 - `BranchDetailsController` 单例面板；标题为 `分支名 · 当前分支/远程分支/分支`。
 - 载荷：分支类型与全名、上游跟踪、相对当前分支的领先/落后与共同祖先、最新提交、提交总数与提交列表（初始 40 条，可继续加载）。
-- 动作：切换、合并（默认/仅快进/禁止快进）、变基、重置（soft/mixed/hard）、重命名、删除、复制分支名/最新哈希、fetch、在浏览器打开；具体 Git 命令统一走 `commands`，确认、错误提示与刷新保持一致。
+- 动作：切换、拉取（仅当前分支）、推送（本地分支，无上游时选择远程并设置上游）、合并（默认/仅快进/禁止快进）、变基、重置（soft/mixed/hard）、重命名、删除、复制分支名/最新哈希、fetch、在浏览器打开；具体 Git 命令统一走 `commands`，确认、错误提示与刷新保持一致。
 - 删除或重命名成功后同步更新面板；分支被外部删除时显示错误状态。
 - 监听 `GitService.onDidChange`，面板可见时自动刷新；`retainContextWhenHidden=false`，隐藏后通过 ready 握手重新渲染。
 
 ## 8. 命令与安全
 
-- 30 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
+- 32 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
 - 命令参数可以是 `Uri`（资源管理器）、`GitViewNode`（视图右键）或普通对象（TreeItem.command / Webview）；`readArgs` 归一化并优先读取 `data`。
 - 写操作：
   - `checkoutBranch` 先弹模态确认，再执行 `git checkout <name>`（参数数组）；远程分支通过 `checkout -b <local> --track <remote>` 创建本地跟踪分支。
+  - `pullCurrent` 仅作用于当前分支，要求已设置上游，执行 `git pull --no-edit`；失败时保留 Git 的合并/变基中间状态并显示原始输出。
+  - `pushBranch` 支持当前或非当前本地分支：有上游时按上游 refspec 推送，无上游时选择远程并执行 `git push --set-upstream`。
   - `mergeBranch` / `rebaseBranch` / `resetCurrent` 先选择模式并模态确认，再执行对应 Git 命令；合并/变基冲突时保留 Git 的中间状态并提示继续或取消方式。
   - `renameBranch` 先用 `check-ref-format --branch` 校验名称；`deleteBranch` 先用 `-d`，未完全合并时再询问是否 `-D`。
   - `fetch` 使用带进度通知的 `git fetch --all --prune`。
@@ -247,6 +249,7 @@ activate()
   - `vscode.diff` 虚拟文档；
   - 提交详情面板打开；
   - 分支详情面板打开（`feature · 分支`）；
+  - 拉取当前分支、推送非当前本地分支（`origin` 指向本地裸仓库）；
   - 未跟踪文件、状态。
 - 可视化验证：通过 `--remote-debugging-port` + CDP 截图检查真实渲染，见 `docs/screenshots/`。
 

@@ -41,6 +41,10 @@
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M9 3h4v4M13 3 7.5 8.5"/><path d="M12 9.5V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2.5"/></svg>',
     cloud:
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4.5 12.5h7a2.5 2.5 0 0 0 .4-5 4 4 0 0 0-7.7 1A2 2 0 0 0 4.5 12.5Z"/><path d="M8 6.5v4M6.5 9l1.5 1.5L9.5 9"/></svg>',
+    pull:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4.5 12.5h7a2.5 2.5 0 0 0 .4-5 4 4 0 0 0-7.7 1A2 2 0 0 0 4.5 12.5Z"/><path d="M8 6.5v4M6.5 9l1.5 1.5L9.5 9"/></svg>',
+    push:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4.5 12.5h7a2.5 2.5 0 0 0 .4-5 4 4 0 0 0-7.7 1A2 2 0 0 0 4.5 12.5Z"/><path d="M8 10.5v-4M6.5 8l1.5-1.5L9.5 8"/></svg>',
     refresh:
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M13 8a5 5 0 1 1-1.5-3.5"/><path d="M13 3v3.5H9.5"/></svg>',
     commit:
@@ -159,13 +163,20 @@
     if (!data.isCurrent) {
       parts.push(`<button class="gl-btn primary" data-action="checkout">${icon('checkout')}切换到此分支</button>`);
     }
+    if (data.isCurrent && data.tracking.hasUpstream) {
+      parts.push(`<button class="gl-btn" data-action="pull">${icon('pull')}拉取</button>`);
+    }
+    if (!data.isRemote && data.hasRemotes) {
+      const label = data.tracking.hasUpstream ? '推送' : '推送并设置上游';
+      parts.push(`<button class="gl-btn" data-action="push">${icon('push')}${label}</button>`);
+    }
     if (canCompare) {
       parts.push(`<button class="gl-btn" data-action="merge">${icon('merge')}合并到当前分支</button>`);
       parts.push(`<button class="gl-btn" data-action="rebase">${icon('rebase')}变基当前分支</button>`);
       parts.push(`<button class="gl-btn danger" data-action="reset">${icon('reset')}重置当前分支…</button>`);
     }
-    if (data.isCurrent && data.hasRemote) {
-      parts.push(`<button class="gl-btn primary" data-action="fetch">${icon('cloud')}获取远程更新</button>`);
+    if (data.isCurrent && data.hasRemotes) {
+      parts.push(`<button class="gl-btn" data-action="fetch">${icon('cloud')}获取远程更新</button>`);
     }
     if (!data.isRemote) {
       parts.push(`<button class="gl-btn" data-action="rename">${icon('edit')}重命名…</button>`);

@@ -169,6 +169,7 @@ function branchQuickPick(branch: GitBranch): BranchQuickPick {
 interface BranchPickOptions {
   excludeCurrent?: boolean;
   localOnly?: boolean;
+  preferCurrent?: boolean;
 }
 
 async function pickBranch(
@@ -212,6 +213,10 @@ async function chooseBranch(
     void window.showWarningMessage('GitLens Lite: 找不到指定的分支。');
     return undefined;
   }
+  if (options.preferCurrent) {
+    const currentBranch = branches.find(branch => branch.isCurrent && !branch.isRemote);
+    if (currentBranch != null) return currentBranch;
+  }
   return pickBranch(branches, placeHolder, options);
 }
 
@@ -223,6 +228,46 @@ function requireCurrentBranch(currentBranch: string | undefined): currentBranch 
 
 function reportOperationFailure(prefix: string, message: string): void {
   void window.showErrorMessage(`GitLens Lite: ${prefix}：${truncateText(message, 500)}`);
+}
+
+interface PushTarget {
+  remote: string;
+  remoteBranch?: string;
+  setUpstream: boolean;
+}
+
+async function resolvePushTarget(repository: GitRepository, branch: GitBranch): Promise<PushTarget | undefined> {
+  const remotes = await repository.getRemotes();
+  if (remotes.length === 0) {
+    void window.showWarningMessage('GitLens Lite: 当前仓库没有配置远程地址，无法推送。');
+    return undefined;
+  }
+
+  if (branch.upstream) {
+    const ordered = [...remotes].sort((a, b) => b.name.length - a.name.length);
+    const remote = ordered.find(item => branch.upstream === item.name || branch.upstream!.startsWith(`${item.name}/`));
+    if (remote == null) {
+      void window.showWarningMessage(`GitLens Lite: 无法确定上游分支 “${branch.upstream}” 对应的远程。`);
+      return undefined;
+    }
+    const remoteBranch = branch.upstream.slice(remote.name.length + 1);
+    if (!remoteBranch) {
+      void window.showWarningMessage(`GitLens Lite: 上游分支 “${branch.upstream}” 缺少远程分支名。`);
+      return undefined;
+    }
+    return { remote: remote.name, remoteBranch, setUpstream: false };
+  }
+
+  let remoteName = remotes.find(item => item.name === 'origin')?.name ?? remotes[0]!.name;
+  if (remotes.length > 1) {
+    const picked = await window.showQuickPick(
+      remotes.map(item => ({ label: item.name, description: item.pushUrl })),
+      { placeHolder: `选择推送 “${branch.name}” 的远程` },
+    );
+    if (picked == null) return undefined;
+    remoteName = picked.label;
+  }
+  return { remote: remoteName, remoteBranch: undefined, setUpstream: true };
 }
 
 async function showCommit(repository: GitRepository, sha: string): Promise<void> {
@@ -674,6 +719,76 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     refreshAll(services);
     window.setStatusBarMessage(`已切换到分支 ${targetName}`, 3000);
     return targetName;
+  });
+
+  register(Commands.pullBranch, async arg => {
+    if (!ensureTrusted('拉取分支')) return false;
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return false;
+
+    const current = await repository.getCurrentBranch();
+    if (!requireCurrentBranch(current)) return false;
+
+    const branches = await repository.getBranches();
+    const selected = findBranch(branches, args);
+    if (selected != null && !selected.isCurrent) {
+      void window.showWarningMessage(`GitLens Lite: 只能拉取当前分支；请先切换到 ${selected.name}。`);
+      return false;
+    }
+
+    const currentBranch = branches.find(branch => !branch.isRemote && branch.name === current);
+    if (currentBranch?.upstream == null) {
+      void window.showWarningMessage('GitLens Lite: 当前分支还没有设置上游分支，请先推送并设置上游。');
+      return false;
+    }
+
+    const result = await window.withProgress(
+      { location: ProgressLocation.Notification, title: `GitLens Lite: 正在拉取 ${current}…` },
+      async () => repository.pullCurrent(),
+    );
+    refreshAll(services);
+    if (!result.ok) {
+      reportOperationFailure('拉取分支失败', result.message);
+      return false;
+    }
+    window.setStatusBarMessage(`已拉取分支 ${current}`, 3000);
+    return true;
+  });
+
+  register(Commands.pushBranch, async arg => {
+    if (!ensureTrusted('推送分支')) return false;
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return false;
+
+    const branch = await chooseBranch(repository, args, '选择要推送的本地分支', {
+      localOnly: true,
+      preferCurrent: true,
+    });
+    if (branch == null) return false;
+    if (branch.isRemote) {
+      void window.showWarningMessage('GitLens Lite: 请选择本地分支进行推送。');
+      return false;
+    }
+
+    const target = await resolvePushTarget(repository, branch);
+    if (target == null) return false;
+
+    const result = await window.withProgress(
+      { location: ProgressLocation.Notification, title: `GitLens Lite: 正在推送 ${branch.name}…` },
+      async () => repository.pushBranch(branch.name, target.remote, target.remoteBranch, target.setUpstream),
+    );
+    refreshAll(services);
+    if (!result.ok) {
+      reportOperationFailure('推送分支失败', result.message);
+      return false;
+    }
+    const upstream = target.setUpstream
+      ? `${target.remote}/${target.remoteBranch ?? branch.name}`
+      : branch.upstream;
+    window.setStatusBarMessage(`已推送分支 ${branch.name}${upstream ? ` → ${upstream}` : ''}`, 3000);
+    return true;
   });
 
   register(Commands.mergeBranch, async arg => {

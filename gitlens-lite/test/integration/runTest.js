@@ -8,6 +8,7 @@ delete process.env.ELECTRON_RUN_AS_NODE;
 
 const projectRoot = path.resolve(__dirname, '../..');
 const workspacePath = path.join(projectRoot, '.tmp-workspace');
+const remotePath = path.join(projectRoot, '.tmp-remote.git');
 const vscodeExecutablePath = process.env.VSCODE_EXECUTABLE || '/Applications/Visual Studio Code.app/Contents/MacOS/Code';
 
 function git(args, cwd) {
@@ -16,7 +17,9 @@ function git(args, cwd) {
 
 function prepareWorkspace() {
   fs.rmSync(workspacePath, { recursive: true, force: true });
+  fs.rmSync(remotePath, { recursive: true, force: true });
   fs.mkdirSync(workspacePath, { recursive: true });
+  execFileSync('git', ['init', '--bare', '-q', remotePath]);
 
   git(['init', '-q', '-b', 'main'], workspacePath);
   git(['config', 'user.name', 'Test User'], workspacePath);
@@ -52,6 +55,10 @@ function prepareWorkspace() {
     git(['add', 'many.txt'], workspacePath);
     git(['commit', '-q', '-m', `many commit ${index}`], workspacePath);
   }
+
+  git(['remote', 'add', 'origin', remotePath], workspacePath);
+  git(['push', '-q', '-u', 'origin', 'main'], workspacePath);
+  git(['push', '-q', '-u', 'origin', 'feature'], workspacePath);
 
   fs.writeFileSync(path.join(workspacePath, 'untracked.txt'), 'untracked\n');
 }
