@@ -24,6 +24,7 @@ interface WebviewMessage {
   type: 'ready' | 'action';
   action?: string;
   sha?: string;
+  url?: string;
 }
 
 const InitialCommitLimit = 40;
@@ -331,6 +332,22 @@ export class BranchDetailsController implements Disposable {
       case 'openRemote':
         await commands.executeCommand(Commands.openBranchOnRemote, args);
         break;
+      case 'openExternal': {
+        if (message.url == null) break;
+        let target: Uri;
+        try {
+          target = Uri.parse(message.url);
+        } catch (error) {
+          Logger.error('BranchDetailsController.openExternal.parse', `${message.url}: ${String(error)}`);
+          break;
+        }
+        if (target.scheme !== 'http' && target.scheme !== 'https' && target.scheme !== 'mailto') {
+          Logger.error('BranchDetailsController.openExternal.scheme', `不支持的链接协议：${target.scheme}`);
+          break;
+        }
+        await env.openExternal(target);
+        break;
+      }
       case 'openCommit':
         if (message.sha) {
           await commands.executeCommand(Commands.showCommitDetails, { root, sha: message.sha });

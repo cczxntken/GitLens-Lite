@@ -1,0 +1,227 @@
+/* AI 结果的 Markdown 富文本样式。配色令牌参考 opencode 的主题映射，并回退到 VS Code 主题色。 */
+.gl-markdown {
+  --gl-md-heading: var(--vscode-charts-purple, #a371f7);
+  --gl-md-strong: var(--vscode-charts-orange, #d18616);
+  --gl-md-emph: var(--vscode-charts-yellow, #e2c08d);
+  --gl-md-code: var(--vscode-charts-green, #89d185);
+  --gl-md-link: var(--vscode-textLink-foreground, #3794ff);
+  --gl-md-marker: var(--vscode-charts-blue, #58a6ff);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.gl-markdown > :first-child {
+  margin-top: 0;
+}
+
+.gl-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.gl-markdown .gl-md-p {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gl-markdown .gl-md-heading {
+  margin: 12px 0 6px;
+  color: var(--gl-md-heading);
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+}
+
+.gl-markdown .gl-md-h1 {
+  padding-bottom: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gl-md-heading) 35%, transparent);
+  font-size: 15px;
+}
+
+.gl-markdown .gl-md-h2 {
+  font-size: 13.5px;
+}
+
+.gl-markdown .gl-md-h3 {
+  color: color-mix(in srgb, var(--gl-md-heading) 82%, var(--vscode-editor-foreground));
+  font-size: 12.5px;
+}
+
+.gl-markdown .gl-md-h4,
+.gl-markdown .gl-md-h5,
+.gl-markdown .gl-md-h6 {
+  color: color-mix(in srgb, var(--gl-md-heading) 68%, var(--vscode-editor-foreground));
+  font-size: 11.5px;
+}
+
+.gl-markdown .gl-md-h5,
+.gl-markdown .gl-md-h6 {
+  color: var(--gl-muted);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gl-markdown strong {
+  color: var(--gl-md-strong);
+  font-weight: 650;
+}
+
+.gl-markdown em {
+  color: var(--gl-md-emph);
+}
+
+.gl-markdown del {
+  color: var(--gl-muted);
+}
+
+.gl-markdown code.gl-md-inline-code {
+  padding: 1px 4px;
+  border-radius: var(--gl-radius-xs);
+  background: var(--vscode-textCodeBlock-background, var(--gl-subtle-bg-strong));
+  color: var(--gl-md-code);
+  font-family: var(--gl-mono);
+  font-size: 0.92em;
+}
+
+.gl-markdown .gl-md-code {
+  margin: 6px 0;
+  overflow: hidden;
+  border: 1px solid var(--gl-subtle-border);
+  border-radius: var(--gl-radius-sm);
+  background: var(--vscode-textCodeBlock-background, var(--gl-subtle-bg));
+}
+
+.gl-markdown .gl-md-code-lang {
+  padding: 3px 9px;
+  border-bottom: 1px solid var(--gl-subtle-border);
+  color: var(--gl-md-code);
+  font-family: var(--gl-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.gl-markdown .gl-md-code pre {
+  max-height: 260px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+}
+
+.gl-markdown .gl-md-code code {
+  color: var(--gl-md-code);
+  font-family: var(--gl-mono);
+  font-size: 10.5px;
+  line-height: 1.55;
+  white-space: pre;
+}
+
+.gl-markdown ul.gl-md-list,
+.gl-markdown ol.gl-md-list {
+  margin: 4px 0 6px;
+  padding-left: 20px;
+}
+
+.gl-markdown li {
+  margin: 2px 0;
+}
+
+.gl-markdown li::marker {
+  color: var(--gl-md-marker);
+}
+
+.gl-markdown ol.gl-md-list > li::marker {
+  color: var(--gl-md-heading);
+  font-weight: 600;
+}
+
+.gl-markdown li > ul.gl-md-list,
+.gl-markdown li > ol.gl-md-list {
+  margin: 2px 0 0;
+}
+
+.gl-markdown li > .gl-md-p,
+.gl-markdown li > .gl-md-code,
+.gl-markdown li > .gl-md-quote {
+  margin-top: 4px;
+}
+
+.gl-markdown .gl-md-quote {
+  margin: 6px 0;
+  padding: 4px 0 4px 10px;
+  border-left: 2px solid color-mix(in srgb, var(--gl-md-heading) 45%, transparent);
+  border-radius: 0 var(--gl-radius-sm) var(--gl-radius-sm) 0;
+  background: var(--gl-subtle-bg);
+  color: var(--gl-muted);
+}
+
+.gl-markdown .gl-md-quote .gl-md-p {
+  margin-bottom: 4px;
+}
+
+.gl-markdown .gl-md-table-wrap {
+  margin: 6px 0;
+  overflow-x: auto;
+  border: 1px solid var(--gl-subtle-border);
+  border-radius: var(--gl-radius-sm);
+}
+
+.gl-markdown table.gl-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+}
+
+.gl-markdown .gl-md-table th,
+.gl-markdown .gl-md-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--gl-subtle-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.gl-markdown .gl-md-table th {
+  background: var(--gl-subtle-bg-strong);
+  color: var(--gl-md-heading);
+  font-weight: 600;
+}
+
+.gl-markdown .gl-md-table tr:last-child td {
+  border-bottom: none;
+}
+
+.gl-markdown .gl-md-table .gl-md-align-center {
+  text-align: center;
+}
+
+.gl-markdown .gl-md-table .gl-md-align-right {
+  text-align: right;
+}
+
+.gl-markdown a.gl-md-link {
+  color: var(--gl-md-link);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.gl-markdown a.gl-md-link:hover {
+  text-decoration: underline;
+}
+
+.gl-markdown a.gl-md-image::before {
+  content: "图片：";
+  color: var(--gl-muted);
+}
+
+.gl-markdown .gl-md-hr {
+  margin: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--gl-subtle-border);
+}
+
+.analysis-result[data-placeholder="true"] {
+  color: var(--gl-muted);
+  white-space: pre-wrap;
+}

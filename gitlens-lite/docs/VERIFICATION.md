@@ -1,7 +1,7 @@
 # 验证记录
 
 - 验证时间：2026-11-10
-- 版本：1.10.0（新增 AI 代码评审）
+- 版本：1.11.0（新增 AI 结果 Markdown 富文本渲染）
 - 环境：macOS、Visual Studio Code 1.144.0、Node 25.2.1、Git 2.52.0
 - 扩展宿主：`/Applications/Visual Studio Code.app/Contents/MacOS/Code`
 
@@ -11,8 +11,8 @@
 $ npm run compile
 > npm run check-types && node esbuild.mjs
 > tsc -p tsconfig.json --noEmit
-  dist/extension.js      341.7kb
-  dist/extension.js.map  615.7kb
+  dist/extension.js      342.6kb
+  dist/extension.js.map  617.2kb
 ⚡ Done in ~15ms
 ```
 
@@ -25,8 +25,8 @@ $ npm run compile
 
 ```text
 $ npm run test:unit
-tests 43
-pass 43
+tests 52
+pass 52
 fail 0
 ```
 
@@ -50,6 +50,7 @@ fail 0
 - 代码评审提示词（规则、自定义提示词、文件状态与重命名、diff）与 `结论：通过 | 需修改 | 高风险` 解析；
 - 代码评审流式请求 mock：content + reasoning_content 解析、模型名与 `stream: true`；
 - 思考程度到各厂商参数的映射；
+- Markdown 富文本渲染：标题/强调/行内代码、围栏代码块、嵌套列表、表格、引用与分隔线、流式未闭合语法容错、裸 URL 中文标点、原始 HTML 转义与链接协议过滤；
 - 合并分析 SSE 流式解析（content + reasoning_content）；
 - 标准冲突块、diff3、CRLF、多冲突块的解析与写回；
 - AI 冲突解决响应的块数量/冲突标记校验与代码围栏清理；
@@ -121,7 +122,7 @@ Exit code: 0
 
 测试启动注意：本机环境带有 `ELECTRON_RUN_AS_NODE=1`，会导致 VS Code 以 Node 模式启动并把工作区当作脚本执行；测试脚本启动前显式删除该环境变量。VS Code 可执行文件路径可通过 `VSCODE_EXECUTABLE` 覆盖。
 
-本次 1.10.0 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 合并、创建分支与 AI 代码评审设置命令已注册，`MergeConflictsController`、`BranchDetailsController` 在扩展激活时完成依赖注入。
+本次 1.11.0 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 合并、创建分支与 AI 代码评审设置命令已注册，`MergeConflictsController`、`BranchDetailsController` 在扩展激活时完成依赖注入。
 
 ## 4. 可视化验证
 
@@ -162,6 +163,7 @@ AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协�
 - AI 设置面板在设置自定义 Base URL、模型、API Key 后保存成功，API Key 输入框清空并显示“已保存”；清除密钥后重新显示“输入 API Key”。
 - AI 设置面板 Tab 可切换到“代码评审”，显示评审模型、密钥状态、独立思考程度（默认 High）与“评审规则/自定义提示词”两个文本域。
 - 通过 CDP 配置本地 mock OpenAI 兼容服务（`http://127.0.0.1:18999/v1`、`mock-review-model`、`mock-key`），保存通用设置与代码评审设置后关闭设置面板，在分支详情中点击“AI 评审分支差异”：请求携带 1 个变更文件与 1 个提交，SSE 流式返回思考内容与报告；面板结论徽标显示“需修改”，5 个执行步骤全部完成，`#review-reasoning` 显示“先确认差异文件与提交范围。”，报告包含“## 变更概览”与按严重程度列出的 `review.txt` 问题。
+- 通过 CDP 向真实 Webview 注入 Markdown 样例：标题紫色、加粗橙色、行内代码绿色、链接主题色，表格/代码块/嵌套列表正常；模拟 `codeReviewChunk` 验证 80ms 节流增量渲染与完成态重绘，`#review-result` 无占位符残留。
 - 通过 CDP 配置本地 mock OpenAI 兼容服务并点击 SCM“更改”标题栏的 AI 按钮：生成请求只包含已暂存文件 `ai-staged.txt`，`Authorization: Bearer ...` 正确，返回的信息成功写入原生 SCM 提交框（`feat(ai): 测试生成提交信息`）；测试后已清除 mock 密钥。
 
 ## 5. 验证中发现并修复的问题
@@ -187,11 +189,11 @@ AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协�
 
 ```text
 $ npm run package
-DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.10.0.vsix (34 files, 1.93 MB)
+DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.11.0.vsix (36 files, 1.94 MB)
 ```
 
-- 打包结果：34 个文件，约 1.93 MB（版本 1.10.0）。
-- 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
+- 打包结果：36 个文件，约 1.94 MB（版本 1.11.0）。
+- 打包内容：`dist/extension.js`、`media/*`（含 `markdown.js` / `markdown.css`）、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。
 

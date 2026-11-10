@@ -43,7 +43,7 @@ export interface AiCodeReviewSettings {
   reasoningEffort: AiReasoningEffort;
 }
 
-export const AiUserAgent = 'gitlens-lite/1.10.0';
+export const AiUserAgent = 'gitlens-lite/1.11.0';
 
 const ProviderList: AiProviderDefinition[] = [
   {

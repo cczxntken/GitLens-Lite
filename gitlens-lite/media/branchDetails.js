@@ -76,6 +76,40 @@
     return icons[name] || '';
   }
 
+  const markdown = window.GitLensMarkdown;
+  const markdownRenderStates = new WeakMap();
+  const markdownRenderInterval = 80;
+  let markdownMissingReported = false;
+
+  function markdownHtml(text) {
+    if (markdown == null) {
+      if (!markdownMissingReported) {
+        console.error('GitLens Lite: Markdown 渲染器未加载，AI 结果将以纯文本显示。');
+        markdownMissingReported = true;
+      }
+      return escapeHtml(text);
+    }
+    return markdown.render(text);
+  }
+
+  function scheduleMarkdownRender(element, text) {
+    let state = markdownRenderStates.get(element);
+    if (state == null) {
+      state = { timer: 0, lastAt: 0, text: '' };
+      markdownRenderStates.set(element, state);
+    }
+    state.text = text;
+    if (state.timer !== 0) return;
+    const wait = Math.max(0, markdownRenderInterval - (performance.now() - state.lastAt));
+    state.timer = window.setTimeout(() => {
+      state.timer = 0;
+      if (!element.isConnected) return;
+      state.lastAt = performance.now();
+      if (markdown != null) markdown.renderInto(element, state.text, { streaming: true });
+      else element.innerHTML = markdownHtml(state.text);
+    }, wait);
+  }
+
   function avatarHtml(avatar, initials, size) {
     const image = avatar ? `<img src="${escapeHtml(avatar)}" alt="" loading="lazy" />` : '';
     return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size / 3)}px" aria-hidden="true">${image}${escapeHtml(initials)}</span>`;
@@ -164,6 +198,7 @@
       ? analysis.steps.map(analysisStepRow).join('')
       : `<div class="analysis-empty">${status === 'idle' ? '点击“AI 分析合并可行性”开始。' : '准备分析上下文…'}</div>`;
     const output = analysis.output || (running ? '等待模型输出…' : '尚未生成分析。');
+    const outputHtml = analysis.output ? markdownHtml(analysis.output) : escapeHtml(output);
     const reasoning = analysis.reasoning || '';
     const open = openOverride != null ? openOverride : status !== 'idle';
     const source = data.name;
@@ -198,7 +233,7 @@
             <pre id="analysis-reasoning" class="analysis-reasoning-text">${escapeHtml(reasoning)}</pre>
           </details>
           <div class="analysis-result-head">最终输出</div>
-          <pre id="analysis-result" class="analysis-result"${analysis.output ? '' : ' data-placeholder="true"'}>${escapeHtml(output)}</pre>
+          <div id="analysis-result" class="analysis-result gl-markdown"${analysis.output ? '' : ' data-placeholder="true"'}>${outputHtml}</div>
           ${analysis.error ? `<div class="analysis-error">${escapeHtml(analysis.error)}</div>` : ''}
         </div>
       </details>
@@ -227,10 +262,10 @@
     const element = document.getElementById('analysis-result');
     if (element == null) return;
     if (element.dataset.placeholder === 'true') {
-      element.textContent = '';
+      element.innerHTML = '';
       delete element.dataset.placeholder;
     }
-    element.textContent += text;
+    scheduleMarkdownRender(element, payload.analysis.output);
   }
 
   function appendReasoningText(text) {
@@ -285,6 +320,7 @@
         ? review.steps.map(analysisStepRow).join('')
         : `<div class="analysis-empty">${status === 'idle' ? '点击“AI 评审分支差异”开始。' : '准备评审上下文…'}</div>`;
     const output = review.output || (running ? '等待模型输出…' : '尚未生成评审报告。');
+    const outputHtml = review.output ? markdownHtml(review.output) : escapeHtml(output);
     const reasoning = review.reasoning || '';
     const open = openOverride != null ? openOverride : status !== 'idle';
     const source = data.name;
@@ -318,7 +354,7 @@
             <pre id="review-reasoning" class="analysis-reasoning-text">${escapeHtml(reasoning)}</pre>
           </details>
           <div class="analysis-result-head">评审报告</div>
-          <pre id="review-result" class="analysis-result"${review.output ? '' : ' data-placeholder="true"'}>${escapeHtml(output)}</pre>
+          <div id="review-result" class="analysis-result gl-markdown"${review.output ? '' : ' data-placeholder="true"'}>${outputHtml}</div>
           ${review.error ? `<div class="analysis-error">${escapeHtml(review.error)}</div>` : ''}
         </div>
       </details>
@@ -347,10 +383,10 @@
     const element = document.getElementById('review-result');
     if (element == null) return;
     if (element.dataset.placeholder === 'true') {
-      element.textContent = '';
+      element.innerHTML = '';
       delete element.dataset.placeholder;
     }
-    element.textContent += text;
+    scheduleMarkdownRender(element, payload.codeReview.output);
   }
 
   function appendReviewReasoningText(text) {
@@ -555,6 +591,14 @@
   app.addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null;
     if (target == null) return;
+
+    const link = target.closest('a[data-external]');
+    if (link != null) {
+      event.preventDefault();
+      const url = link.getAttribute('href');
+      if (url) vscode.postMessage({ type: 'action', action: 'openExternal', url });
+      return;
+    }
 
     const actionElement = target.closest('[data-action]');
     if (actionElement != null) {

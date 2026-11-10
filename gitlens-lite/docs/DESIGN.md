@@ -285,6 +285,7 @@ activate()
 - 分支详情 Webview 使用可展开的“分析过程与结果”窗口：
   - 步骤：读取分支与合并基线、检测潜在冲突、收集提交/摘要、调用模型、接收分析、生成结论；
   - 流式输出最终文本，厂商返回思考内容时展示“模型思考过程”；
+  - 最终文本由共享 Markdown 渲染器渲染为富文本（见 7.8），思考内容保持纯文本；
   - 顶部展示 verdict badge；失败时展示错误并保留已接收内容。
 - 分析状态保存在 `BranchDetailsController`，分支 SHA、当前分支或选择分支变化时自动取消并清空；Git 变化导致面板重渲染时，已接收内容随载荷恢复。
 
@@ -324,9 +325,17 @@ activate()
   - system：资深评审角色、只评审差异代码、输出语言、思考程度、评审规则、自定义提示词，以及固定的 `结论：通过 | 需修改 | 高风险` 约定；
   - user：目标/源分支、merge-base、领先/落后、工作区更改、变更文件列表（最多 200 条）、源提交、diff stat 与差异正文（上限 80,000 字符，超出截断并标注）。
 - 评审结果：
-  - 流式展示报告与思考过程，保留上限 40,000 字符；
+  - 流式展示报告与思考过程，保留上限 40,000 字符；评审报告由共享 Markdown 渲染器渲染；
   - `parseCodeReviewVerdict` 解析结论行为 `pass / changes / risky`，顶部展示结论徽标，失败或取消时保留已接收内容；
   - 评审状态保存在 `BranchDetailsController`，分支 SHA、当前分支或选择分支变化、切换分支、拉取/合并/变基/重置/重命名时自动取消并清空。
+
+### 7.8 AI 结果富文本渲染
+
+- `media/markdown.js` 是 Webview 内无第三方依赖的 Markdown 渲染器，同时供“AI 合并分析”和“AI 代码评审”结果区使用；`media/markdown.css` 只作用于 `.gl-markdown`，由 `getBranchWebviewHtml` 按页面加载。
+- 支持标题、加粗、斜体、删除线、行内代码、围栏代码块（带语言标签）、有序/无序与嵌套列表、引用、表格、分隔线与链接；流式期间未闭合的围栏代码块、粗体或表格按已接收内容容错渲染。
+- 配色采用主题令牌并参考 opencode 的 Markdown 主题映射：标题使用 `charts.purple`（H1/H2 最亮，H3-H6 递减），加粗使用 `charts.orange`，斜体使用 `charts.yellow`，行内代码与代码块使用 `charts.green`，链接使用 `textLink.foreground`，列表与引用使用主题辅助色。
+- 安全边界：原始 HTML 全部转义；链接与图片仅接受 `http:`、`https:`、`mailto:`，其他协议只渲染标签文本；语言标签与属性统一转义；不加载 AI 输出中的远程图片。
+- Webview 收到 `analysisChunk` / `codeReviewChunk` 时先累积原始文本，再以 80ms 节流重绘；重绘前记录滚动位置，用户停留在底部时自动跟随，否则保持原位置。点击链接经 `openExternal` 消息交给宿主校验协议后打开。
 
 ## 8. 命令与安全
 
@@ -357,7 +366,7 @@ activate()
 
 ## 10. 测试与验证
 
-- 单元测试：43 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/流式分析/SecretStorage 隔离，代码评审默认设置与规范化、评审提示词与结论解析、评审流式请求 mock，以及冲突块解析/diff3/CRLF/多块写回、AI 冲突响应解析、合并提交信息提示词与规范化、AI 合并请求 mock。
+- 单元测试：52 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/流式分析/SecretStorage 隔离，代码评审默认设置与规范化、评审提示词与结论解析、评审流式请求 mock，Markdown 富文本渲染与转义/链接协议过滤，以及冲突块解析/diff3/CRLF/多块写回、AI 冲突响应解析、合并提交信息提示词与规范化、AI 合并请求 mock。
 - 集成测试：真实 VS Code 扩展宿主 + 临时多分支仓库，验证：
   - 扩展激活、API 返回；
   - 仓库发现（main 分支）；
