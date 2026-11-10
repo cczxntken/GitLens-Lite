@@ -1,10 +1,12 @@
 import {
   AiProviders,
+  type AiCodeReviewSettings,
   type AiProviderDefinition,
   type AiReviewSettings,
   type AiSettings,
 } from '../ai/providers';
 import type { MergeVerdict } from '../ai/mergeAnalysis';
+import type { CodeReviewVerdict } from '../ai/codeReview';
 import { Config } from '../config';
 import { ConfigKeys } from '../constants';
 import { authorInitials, formatDateTime, formatRelativeDate } from '../git/formats';
@@ -118,7 +120,7 @@ export interface BranchCommitPayload {
   isMerge: boolean;
 }
 
-export interface MergeAnalysisStepPayload {
+export interface AnalysisStepPayload {
   id: string;
   label: string;
   status: 'pending' | 'running' | 'done' | 'error';
@@ -127,13 +129,28 @@ export interface MergeAnalysisStepPayload {
 
 export interface MergeAnalysisPayload {
   status: 'idle' | 'running' | 'done' | 'cancelled' | 'error';
-  steps: MergeAnalysisStepPayload[];
+  steps: AnalysisStepPayload[];
   output: string;
   reasoning: string;
   verdict?: MergeVerdict;
   error?: string;
   model?: string;
   providerLabel?: string;
+  startedAt?: number;
+  finishedAt?: number;
+}
+
+export interface CodeReviewPayload {
+  status: 'idle' | 'running' | 'done' | 'cancelled' | 'error';
+  steps: AnalysisStepPayload[];
+  output: string;
+  reasoning: string;
+  verdict?: CodeReviewVerdict;
+  error?: string;
+  model?: string;
+  providerLabel?: string;
+  fileCount?: number;
+  commitCount?: number;
   startedAt?: number;
   finishedAt?: number;
 }
@@ -168,6 +185,7 @@ export interface BranchDetailsPayload {
     mergeBase?: string;
   };
   analysis?: MergeAnalysisPayload;
+  codeReview?: CodeReviewPayload;
   tip: {
     subject: string;
     author: string;
@@ -205,6 +223,7 @@ export async function createBranchDetailsPayload(
   metrics: GitBranchMetrics,
   locale: string,
   analysis?: MergeAnalysisPayload,
+  codeReview?: CodeReviewPayload,
 ): Promise<BranchDetailsPayload> {
   const [remoteUrls, remotes] = await Promise.all([repository.getRemoteUrls(), repository.getRemotes()]);
   const hasRemote = getWebRemote(remoteUrls) != null;
@@ -245,6 +264,7 @@ export async function createBranchDetailsPayload(
     hasRemote,
     hasRemotes: remotes.length > 0,
     analysis,
+    codeReview,
     tracking: {
       hasUpstream: branch.upstream != null,
       ahead: branch.ahead,
@@ -339,9 +359,11 @@ export function createMergeConflictPayload(
 }
 
 
+export type AiSettingsTab = 'general' | 'review' | 'codeReview';
+
 export interface AiSettingsPanelPayload {
   placement: 'panel';
-  activeTab: 'general' | 'review';
+  activeTab: AiSettingsTab;
   providers: Array<{
     id: AiProviderDefinition['id'];
     label: string;
@@ -360,14 +382,20 @@ export interface AiSettingsPanelPayload {
     apiKeyStates: Record<string, boolean>;
     customBaseUrl: string;
   };
+  codeReview: {
+    settings: AiCodeReviewSettings;
+    apiKeyStates: Record<string, boolean>;
+    customBaseUrl: string;
+  };
 }
 
 export async function createAiSettingsPayload(
   settingsService: AiSettingsService,
-  activeTab: 'general' | 'review',
+  activeTab: AiSettingsTab,
 ): Promise<AiSettingsPanelPayload> {
   const general = settingsService.getSettings();
   const review = settingsService.getReviewSettings();
+  const codeReview = settingsService.getCodeReviewSettings();
   const entries = await Promise.all(
     AiProviders.map(async provider => [provider.id, await settingsService.hasApiKey(provider.id)] as const),
   );
@@ -387,5 +415,6 @@ export async function createAiSettingsPayload(
     })),
     general: { settings: general, apiKeyStates },
     review: { settings: review, apiKeyStates, customBaseUrl: general.customBaseUrl },
+    codeReview: { settings: codeReview, apiKeyStates, customBaseUrl: general.customBaseUrl },
   };
 }

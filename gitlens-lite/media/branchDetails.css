@@ -393,12 +393,17 @@
   }
 }
 
-.merge-analysis {
+.merge-analysis,
+.code-review {
   margin-top: 22px;
   padding: 14px 16px;
   border: 1px solid var(--gl-subtle-border);
   border-radius: var(--gl-radius-md);
   background: var(--gl-subtle-bg);
+}
+
+.code-review {
+  margin-top: 14px;
 }
 
 .analysis-head {

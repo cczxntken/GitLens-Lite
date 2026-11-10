@@ -25,7 +25,8 @@ import type {
 } from '../git/models';
 import { getWebRemote, type WebRemote } from '../git/remote';
 import { Logger } from '../log';
-import { AiGenerationError, type AiCommitMessageService } from '../services/aiCommitMessage';
+import { AiGenerationError } from '../ai/errors';
+import type { AiCommitMessageService } from '../services/aiCommitMessage';
 import type { AiSettingsService } from '../services/aiSettings';
 import { GitContentProvider } from '../services/gitContentProvider';
 import { GitService, type GitRepository } from '../services/gitService';
@@ -852,6 +853,48 @@ export function registerCommands(dependencies: CommandServices): Disposable {
     return targetName;
   });
 
+  register(Commands.createBranch, async arg => {
+    if (!ensureTrusted('创建分支')) return;
+    const args = readArgs(arg);
+    const repository = await requireRepository(args);
+    if (repository == null) return;
+
+    const startPoint = (args.sha ?? args.branch ?? 'HEAD').trim() || 'HEAD';
+    const startLabel =
+      startPoint === 'HEAD'
+        ? '当前 HEAD'
+        : /^[0-9a-f]{7,64}$/i.test(startPoint)
+          ? startPoint.slice(0, 7)
+          : startPoint;
+    const input = await window.showInputBox({
+      prompt: `从 “${startLabel}” 创建新分支`,
+      placeHolder: '例如 feature/my-change',
+      ignoreFocusOut: true,
+      validateInput: value => (value.trim() ? undefined : '请输入分支名称'),
+    });
+    if (input == null) return;
+    const name = input.trim();
+    if (!name) return;
+
+    const choice = await window.showWarningMessage(
+      `从 “${startLabel}” 创建新分支 “${name}”？`,
+      { modal: true },
+      '创建并切换',
+      '仅创建',
+    );
+    if (choice !== '创建并切换' && choice !== '仅创建') return;
+    const checkout = choice === '创建并切换';
+
+    const result = await repository.createBranch(name, startPoint, checkout);
+    if (!result.ok) {
+      reportOperationFailure(checkout ? '创建并切换分支失败' : '创建分支失败', result.message);
+      return;
+    }
+    refreshAll(services);
+    window.setStatusBarMessage(`已创建${checkout ? '并切换到' : ''}分支 ${name}`, 3000);
+    return name;
+  });
+
   register(Commands.pullBranch, async arg => {
     if (!ensureTrusted('拉取分支')) return false;
     const args = readArgs(arg);
@@ -1318,6 +1361,10 @@ export function registerCommands(dependencies: CommandServices): Disposable {
 
   register(Commands.openAiReviewSettings, async () => {
     await services.aiSettingsPanel.show('review');
+  });
+
+  register(Commands.openAiCodeReviewSettings, async () => {
+    await services.aiSettingsPanel.show('codeReview');
   });
 
   register(Commands.openSettings, async () => {

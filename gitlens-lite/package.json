@@ -1,8 +1,8 @@
 {
   "name": "gitlens-lite",
   "displayName": "GitLens Lite",
-  "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交/分支详情、合并冲突处理、AI 合并与 AI 提交信息生成。",
-  "version": "1.8.0",
+  "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交/分支详情、合并冲突处理、分支创建、AI 合并、AI 代码评审与 AI 提交信息生成。",
+  "version": "1.10.0",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -460,6 +460,12 @@
         "category": "GitLens Lite"
       },
       {
+        "command": "gitlens-lite.createBranch",
+        "title": "创建新分支…",
+        "category": "GitLens Lite",
+        "icon": "$(git-branch)"
+      },
+      {
         "command": "gitlens-lite.pullBranch",
         "title": "拉取当前分支",
         "category": "GitLens Lite",
@@ -550,6 +556,12 @@
         "icon": "$(settings-gear)"
       },
       {
+        "command": "gitlens-lite.openAiCodeReviewSettings",
+        "title": "AI 代码评审设置",
+        "category": "GitLens Lite",
+        "icon": "$(settings-gear)"
+      },
+      {
         "command": "gitlens-lite.gitCommandPalette",
         "title": "Git 命令面板",
         "category": "GitLens Lite",
@@ -585,6 +597,10 @@
         {
           "command": "gitlens-lite.checkoutBranch",
           "when": "false"
+        },
+        {
+          "command": "gitlens-lite.createBranch",
+          "when": "gitlens-lite:hasRepository"
         },
         {
           "command": "gitlens-lite.copyBranchName",
@@ -647,6 +663,9 @@
         },
         {
           "command": "gitlens-lite.openAiReviewSettings"
+        },
+        {
+          "command": "gitlens-lite.openAiCodeReviewSettings"
         }
       ],
       "editor/title": [
@@ -806,6 +825,11 @@
           "command": "gitlens-lite.showCommitDetails",
           "when": "viewItem == gitlens-lite.commit",
           "group": "inline@1"
+        },
+        {
+          "command": "gitlens-lite.createBranch",
+          "when": "viewItem == gitlens-lite.commit && gitlens-lite:hasRepository",
+          "group": "1_branch@1"
         },
         {
           "command": "gitlens-lite.copySha",

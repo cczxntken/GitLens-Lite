@@ -409,6 +409,10 @@
   min-height: 190px;
 }
 
+.prompt-area {
+  min-height: 140px;
+}
+
 @media (max-width: 720px) {
   .panel-footer {
     flex-direction: column;

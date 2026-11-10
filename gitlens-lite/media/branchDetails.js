@@ -51,6 +51,8 @@
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/></svg>',
     sparkle:
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2.2 9.3 6.7 13.8 8 9.3 9.3 8 13.8 6.7 9.3 2.2 8 6.7 6.7 8 2.2Z"/></svg>',
+    review:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.5 2.5h9v11h-9v-11Z"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg>',
   };
 
   function escapeHtml(value) {
@@ -242,6 +244,126 @@
     if (box != null) box.removeAttribute('hidden');
   }
 
+  function reviewVerdictMeta(verdict) {
+    const map = {
+      pass: { label: '通过', className: 'safe' },
+      changes: { label: '需修改', className: 'caution' },
+      risky: { label: '高风险', className: 'risky' },
+    };
+    return map[verdict] || null;
+  }
+
+  function reviewBadge(review) {
+    const status = review?.status || 'idle';
+    if (status === 'running') return '<span class="analysis-badge running">评审中</span>';
+    if (status === 'error') return '<span class="analysis-badge error">失败</span>';
+    if (status === 'cancelled') return '<span class="analysis-badge muted">已取消</span>';
+    if (status === 'done') {
+      const verdict = reviewVerdictMeta(review.verdict);
+      return verdict
+        ? `<span class="analysis-badge ${verdict.className}">${verdict.label}</span>`
+        : '<span class="analysis-badge done">已完成</span>';
+    }
+    return '<span class="analysis-badge muted">未评审</span>';
+  }
+
+  function codeReviewMeta(review) {
+    const parts = [];
+    if (review.fileCount != null) parts.push(`${review.fileCount} 个文件`);
+    if (review.commitCount != null) parts.push(`${review.commitCount} 个提交`);
+    if (review.model) parts.push(`${review.providerLabel || ''} / ${review.model}`);
+    return parts.length ? ` · ${parts.map(escapeHtml).join(' · ')}` : '';
+  }
+
+  function codeReviewHtml(data, openOverride) {
+    if (data.isCurrent || !data.current.exists) return '';
+    const review = data.codeReview || { status: 'idle', steps: [], output: '', reasoning: '' };
+    const status = review.status || 'idle';
+    const running = status === 'running';
+    const steps =
+      review.steps && review.steps.length
+        ? review.steps.map(analysisStepRow).join('')
+        : `<div class="analysis-empty">${status === 'idle' ? '点击“AI 评审分支差异”开始。' : '准备评审上下文…'}</div>`;
+    const output = review.output || (running ? '等待模型输出…' : '尚未生成评审报告。');
+    const reasoning = review.reasoning || '';
+    const open = openOverride != null ? openOverride : status !== 'idle';
+    const source = data.name;
+    const target = data.current.name || '当前分支';
+
+    return `<section class="code-review">
+      <div class="analysis-head">
+        <div>
+          <div class="analysis-title"><h2>AI 代码评审</h2>${reviewBadge(review)}</div>
+          <p class="analysis-sub">评审 ${escapeHtml(source)} 相对 ${escapeHtml(target)} 的差异代码${codeReviewMeta(review)}</p>
+        </div>
+        <div class="analysis-actions">
+          <button class="gl-btn" data-action="openCodeReviewSettings">评审设置</button>
+          ${
+            running
+              ? '<button class="gl-btn danger" data-action="cancelReview">取消评审</button>'
+              : `<button class="gl-btn primary" data-action="reviewCode">${icon('review')}${status === 'done' ? '重新评审' : 'AI 评审分支差异'}</button>`
+          }
+        </div>
+      </div>
+      <details class="analysis-output"${open ? ' open' : ''}>
+        <summary>
+          <span class="analysis-summary-label">评审过程与结果</span>
+          ${reviewBadge(review)}
+          <span class="analysis-chevron">▾</span>
+        </summary>
+        <div class="analysis-body">
+          <div class="analysis-steps" id="review-steps">${steps}</div>
+          <details class="analysis-reasoning" id="review-reasoning-box"${reasoning ? '' : ' hidden'}>
+            <summary>模型思考过程</summary>
+            <pre id="review-reasoning" class="analysis-reasoning-text">${escapeHtml(reasoning)}</pre>
+          </details>
+          <div class="analysis-result-head">评审报告</div>
+          <pre id="review-result" class="analysis-result"${review.output ? '' : ' data-placeholder="true"'}>${escapeHtml(output)}</pre>
+          ${review.error ? `<div class="analysis-error">${escapeHtml(review.error)}</div>` : ''}
+        </div>
+      </details>
+    </section>`;
+  }
+
+  function updateCodeReview(review) {
+    if (payload == null) return;
+    const previous = payload.codeReview;
+    const previousStatus = previous?.status || 'idle';
+    payload.codeReview = review;
+    const section = document.querySelector('.code-review');
+    if (section == null) return;
+    const details = section.querySelector('details.analysis-output');
+    let open = details?.open;
+    if (previousStatus === 'idle' && review.status === 'running') {
+      open = true;
+    }
+    section.outerHTML = codeReviewHtml(payload, open);
+  }
+
+  function appendReviewText(text) {
+    if (!text || payload == null) return;
+    if (payload.codeReview == null) payload.codeReview = { status: 'running', steps: [], output: '', reasoning: '' };
+    payload.codeReview.output = (payload.codeReview.output || '') + text;
+    const element = document.getElementById('review-result');
+    if (element == null) return;
+    if (element.dataset.placeholder === 'true') {
+      element.textContent = '';
+      delete element.dataset.placeholder;
+    }
+    element.textContent += text;
+  }
+
+  function appendReviewReasoningText(text) {
+    if (!text || payload == null) return;
+    if (payload.codeReview == null) payload.codeReview = { status: 'running', steps: [], output: '', reasoning: '' };
+    payload.codeReview.reasoning = (payload.codeReview.reasoning || '') + text;
+    const element = document.getElementById('review-reasoning');
+    if (element == null) return;
+    element.textContent += text;
+    const box = document.getElementById('review-reasoning-box');
+    if (box != null) box.removeAttribute('hidden');
+  }
+
   function summaryHtml(data) {
     const currentText = data.isCurrent
       ? '当前分支'
@@ -289,6 +411,7 @@
     if (!data.isCurrent) {
       parts.push(`<button class="gl-btn primary" data-action="checkout">${icon('checkout')}切换到此分支</button>`);
     }
+    parts.push(`<button class="gl-btn" data-action="createBranch">${icon('branch')}创建新分支…</button>`);
     if (data.isCurrent && data.tracking.hasUpstream) {
       parts.push(`<button class="gl-btn" data-action="pull">${icon('pull')}拉取</button>`);
     }
@@ -369,6 +492,7 @@
       </header>
       ${summaryHtml(data)}
       ${analysisHtml(data)}
+      ${codeReviewHtml(data)}
       <section class="commit-history">
         <div class="section-head">
           <h2>提交记录</h2>
@@ -476,6 +600,12 @@
       appendAnalysisText(message.text);
     } else if (message.type === 'analysisReasoningChunk') {
       appendReasoningText(message.text);
+    } else if (message.type === 'codeReviewState') {
+      updateCodeReview(message.codeReview);
+    } else if (message.type === 'codeReviewChunk') {
+      appendReviewText(message.text);
+    } else if (message.type === 'codeReviewReasoningChunk') {
+      appendReviewReasoningText(message.text);
     } else if (message.type === 'error') {
       renderError(message.message);
     } else if (message.type === 'ping') {

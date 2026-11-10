@@ -6,6 +6,7 @@ import type {
   GitBranch,
   GitBranchMetrics,
   GitChangeHunk,
+  GitCodeReviewContext,
   GitCommit,
   GitCommitDetails,
   GitCommitFile,
@@ -492,6 +493,18 @@ export class GitRepository {
     );
   }
 
+  async createBranch(name: string, startPoint: string, checkout: boolean): Promise<GitOperationResult> {
+    const check = await this._run(['check-ref-format', '--branch', name], { allowFailure: true });
+    if (!check.ok) {
+      return { ok: false, message: check.stderr.trim() || '分支名不合法' };
+    }
+    return this._runBranchOperation(
+      checkout ? 'createBranchAndCheckout' : 'createBranch',
+      checkout ? ['checkout', '-b', name, startPoint] : ['branch', name, startPoint],
+      checkout ? '创建并切换分支失败' : '创建分支失败',
+    );
+  }
+
   async pullCurrent(): Promise<GitOperationResult> {
     return this._runBranchOperation('pullCurrent', ['pull', '--no-edit'], '拉取分支失败', 120_000);
   }
@@ -613,6 +626,55 @@ export class GitRepository {
       sourceDiffStat,
       targetDiffStat,
       sourceDiff,
+      workingTreeChanges: status.length,
+    };
+  }
+
+  async getCodeReviewContext(sourceRef: string, targetRef?: string): Promise<GitCodeReviewContext | undefined> {
+    const targetBranch = targetRef ?? (await this.getCurrentBranch());
+    if (!targetBranch) return undefined;
+
+    const baseResult = await this._run(['merge-base', targetBranch, sourceRef], { allowFailure: true });
+    const mergeBase = baseResult.ok ? baseResult.stdout.trim() : '';
+    if (!mergeBase) return undefined;
+
+    const [countsResult, commitsResult, numstat, nameStatus, statResult, diffResult, status] = await Promise.all([
+      this._run(['rev-list', '--left-right', '--count', `${targetBranch}...${sourceRef}`], { allowFailure: true }),
+      this._run(['log', `--format=${CommitLogFormat}`, '-n', '30', `${targetBranch}..${sourceRef}`], {
+        allowFailure: true,
+      }),
+      this._run(['diff', '--numstat', '-z', '-M', mergeBase, sourceRef], { allowFailure: true }),
+      this._run(['diff', '--name-status', '-z', '-M', mergeBase, sourceRef], { allowFailure: true }),
+      this._run(['diff', '--stat', '--no-color', '--no-ext-diff', mergeBase, sourceRef], { allowFailure: true }),
+      this._run(['diff', '--no-color', '--no-ext-diff', '--unified=3', '-M', mergeBase, sourceRef], {
+        allowFailure: true,
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 30_000,
+      }),
+      this.getStatus(),
+    ]);
+
+    let ahead = 0;
+    let behind = 0;
+    if (countsResult.ok) {
+      const [left, right] = countsResult.stdout.trim().split(/\s+/).map(Number);
+      behind = Number.isFinite(left) ? left! : 0;
+      ahead = Number.isFinite(right) ? right! : 0;
+    }
+
+    return {
+      targetBranch,
+      sourceBranch: sourceRef,
+      mergeBase,
+      ahead,
+      behind,
+      commits: commitsResult.ok ? parseCommitLog(commitsResult.stdout) : [],
+      files: mergeNameStatus(
+        numstat.ok ? parseNumstat(numstat.stdout) : [],
+        nameStatus.ok ? parseNameStatus(nameStatus.stdout) : [],
+      ),
+      diffStat: statResult.ok ? statResult.stdout.trim() : '',
+      diff: diffResult.ok ? diffResult.stdout : '',
       workingTreeChanges: status.length,
     };
   }

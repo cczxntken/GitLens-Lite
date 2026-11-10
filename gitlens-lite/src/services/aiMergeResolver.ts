@@ -8,7 +8,9 @@ import {
   type MergeCommitContext,
   type MergeResolutionInput,
 } from '../ai/mergeResolution';
+import { AiGenerationError } from '../ai/errors';
 import {
+  AiUserAgent,
   buildReasoningRequest,
   chatCompletionsUrl,
   type AiReasoningEffort,
@@ -16,10 +18,8 @@ import {
   type AiRuntimeConfig,
   type StagedChanges,
 } from '../ai/providers';
-import { AiGenerationError } from './aiCommitMessage';
 
 const RequestTimeout = 180_000;
-const UserAgent = 'gitlens-lite/1.8.0';
 
 interface ChatCompletionResponse {
   choices?: Array<{
@@ -120,7 +120,7 @@ export class AiMergeResolverService {
       'Content-Type': 'application/json',
       Accept: 'application/json',
       Authorization: `Bearer ${apiKey}`,
-      'User-Agent': UserAgent,
+      'User-Agent': AiUserAgent,
     };
     if (settings.provider === 'opencodeGo') {
       headers['x-opencode-session'] = this._sessionId;

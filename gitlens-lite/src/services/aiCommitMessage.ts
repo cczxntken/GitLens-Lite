@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { CancellationToken } from 'vscode';
+import { AiGenerationError } from '../ai/errors';
 import {
+  AiUserAgent,
   buildCommitPrompt,
   buildReasoningRequest,
   chatCompletionsUrl,
@@ -10,19 +12,6 @@ import {
 } from '../ai/providers';
 
 const RequestTimeout = 60_000;
-const UserAgent = 'gitlens-lite/1.8.0';
-
-export type AiErrorKind = 'config' | 'request' | 'response' | 'cancelled';
-
-export class AiGenerationError extends Error {
-  constructor(
-    message: string,
-    readonly kind: AiErrorKind,
-  ) {
-    super(message);
-    this.name = 'AiGenerationError';
-  }
-}
 
 interface ChatCompletionResponse {
   choices?: Array<{
@@ -109,7 +98,7 @@ export class AiCommitMessageService {
       'Content-Type': 'application/json',
       Accept: 'application/json',
       Authorization: `Bearer ${apiKey}`,
-      'User-Agent': UserAgent,
+      'User-Agent': AiUserAgent,
     };
     if (settings.provider === 'opencodeGo') {
       headers['x-opencode-session'] = this._sessionId;

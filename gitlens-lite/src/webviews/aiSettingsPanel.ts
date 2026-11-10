@@ -6,36 +6,60 @@ import {
   type Disposable,
   type WebviewPanel,
 } from 'vscode';
-import { normalizeAiReviewSettings, normalizeAiSettings } from '../ai/providers';
+import {
+  normalizeAiCodeReviewSettings,
+  normalizeAiReviewSettings,
+  normalizeAiSettings,
+} from '../ai/providers';
 import { Logger } from '../log';
 import type { AiSettingsService } from '../services/aiSettings';
-import { createAiSettingsPayload } from './data';
+import { createAiSettingsPayload, type AiSettingsTab } from './data';
 import { getAiSettingsWebviewHtml, getMediaRoot } from './html';
-
-type SettingsTab = 'general' | 'review';
 
 interface AiSettingsMessage {
   type: 'ready' | 'action';
-  action?: 'saveGeneral' | 'saveReview' | 'switchTab' | 'openDocs' | 'refresh' | 'close';
-  tab?: SettingsTab;
+  action?:
+    | 'saveGeneral'
+    | 'saveReview'
+    | 'saveCodeReview'
+    | 'switchTab'
+    | 'openDocs'
+    | 'refresh'
+    | 'close';
+  tab?: AiSettingsTab;
   settings?: unknown;
   apiKey?: string;
   clearApiKey?: boolean;
   url?: string;
 }
 
+function isSettingsTab(value: unknown): value is AiSettingsTab {
+  return value === 'general' || value === 'review' || value === 'codeReview';
+}
+
+function panelTitle(tab: AiSettingsTab): string {
+  switch (tab) {
+    case 'review':
+      return 'AI 合并分析设置';
+    case 'codeReview':
+      return 'AI 代码评审设置';
+    default:
+      return 'AI 提交信息设置';
+  }
+}
+
 export class AiSettingsPanelController implements Disposable {
   private _panel: WebviewPanel | undefined;
   private _ready = false;
   private _disposed = false;
-  private _activeTab: SettingsTab = 'general';
+  private _activeTab: AiSettingsTab = 'general';
 
   constructor(
     private readonly _extensionUri: Uri,
     private readonly _settings: AiSettingsService,
   ) {}
 
-  async show(tab?: SettingsTab): Promise<void> {
+  async show(tab?: AiSettingsTab): Promise<void> {
     if (this._disposed) return;
     if (tab != null) {
       this._activeTab = tab;
@@ -44,7 +68,7 @@ export class AiSettingsPanelController implements Disposable {
     if (this._panel == null) {
       this._panel = window.createWebviewPanel(
         'gitlens-lite.aiSettings',
-        'AI 设置',
+        panelTitle(this._activeTab),
         ViewColumn.Active,
         {
           enableScripts: true,
@@ -67,6 +91,7 @@ export class AiSettingsPanelController implements Disposable {
       this._ready = false;
     } else {
       this._panel.reveal(undefined, true);
+      this._panel.title = panelTitle(this._activeTab);
     }
 
     if (this._ready) {
@@ -78,7 +103,7 @@ export class AiSettingsPanelController implements Disposable {
     if (this._panel == null) return;
     try {
       const payload = await createAiSettingsPayload(this._settings, this._activeTab);
-      this._panel.title = this._activeTab === 'review' ? 'AI 合并分析设置' : 'AI 提交信息设置';
+      this._panel.title = panelTitle(this._activeTab);
       this._panel.webview.postMessage({ type: 'render', payload });
     } catch (error) {
       Logger.error('AiSettingsPanelController.send', error);
@@ -99,10 +124,10 @@ export class AiSettingsPanelController implements Disposable {
     try {
       switch (message.action) {
         case 'switchTab':
-          if (message.tab === 'general' || message.tab === 'review') {
+          if (isSettingsTab(message.tab)) {
             this._activeTab = message.tab;
             if (this._panel != null) {
-              this._panel.title = this._activeTab === 'review' ? 'AI 合并分析设置' : 'AI 提交信息设置';
+              this._panel.title = panelTitle(this._activeTab);
             }
           }
           break;
@@ -158,6 +183,26 @@ export class AiSettingsPanelController implements Disposable {
           this._activeTab = 'review';
           const payload = await createAiSettingsPayload(this._settings, this._activeTab);
           this._panel?.webview.postMessage({ type: 'saved', payload, message: '合并分析设置已保存。' });
+          break;
+        }
+        case 'saveCodeReview': {
+          const settings = normalizeAiCodeReviewSettings(message.settings);
+          const config = this._settings.getCodeReviewRuntimeConfig(settings);
+          if (config.error) {
+            this._panel?.webview.postMessage({
+              type: 'saveResult',
+              ok: false,
+              message: config.definition.customBaseUrl
+                ? '请先在“AI 设置”中配置自定义服务的 Base URL。'
+                : config.error,
+            });
+            return;
+          }
+
+          await this._settings.saveCodeReviewSettings(settings);
+          this._activeTab = 'codeReview';
+          const payload = await createAiSettingsPayload(this._settings, this._activeTab);
+          this._panel?.webview.postMessage({ type: 'saved', payload, message: '代码评审设置已保存。' });
           break;
         }
         default:

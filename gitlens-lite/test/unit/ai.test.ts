@@ -5,13 +5,20 @@ import {
   buildCommitPrompt,
   buildReasoningRequest,
   chatCompletionsUrl,
+  defaultAiCodeReviewSettings,
   defaultAiReviewSettings,
+  normalizeAiCodeReviewSettings,
   normalizeAiReviewSettings,
   normalizeAiSettings,
   resolveAiProviderConfig,
   resolveAiRuntimeConfig,
   type AiSettings,
 } from '../../src/ai/providers';
+import {
+  buildCodeReviewPrompt,
+  codeReviewVerdictLabel,
+  parseCodeReviewVerdict,
+} from '../../src/ai/codeReview';
 import { buildMergeReviewPrompt, parseMergeVerdict } from '../../src/ai/mergeAnalysis';
 import {
   applyMergeResolutions,
@@ -21,10 +28,12 @@ import {
   parseMergeConflictFile,
   parseMergeResolutionResponse,
 } from '../../src/ai/mergeResolution';
-import { AiCommitMessageService, AiGenerationError } from '../../src/services/aiCommitMessage';
+import { AiGenerationError } from '../../src/ai/errors';
+import { AiCommitMessageService } from '../../src/services/aiCommitMessage';
+import { AiCodeReviewService } from '../../src/services/aiCodeReview';
 import { AiMergeAnalysisService } from '../../src/services/aiMergeAnalysis';
 import { AiMergeResolverService } from '../../src/services/aiMergeResolver';
-import type { GitMergeAnalysisContext } from '../../src/git/models';
+import type { GitCodeReviewContext, GitMergeAnalysisContext } from '../../src/git/models';
 import { AiSettingsService } from '../../src/services/aiSettings';
 import type { ExtensionContext } from 'vscode';
 
@@ -83,6 +92,77 @@ test('合并分析设置与审核规范默认值', () => {
   assert.equal(normalized.models.openai, 'review-model');
   assert.equal(normalized.rules, '自定义规则');
   assert.equal(normalized.reasoningEffort, 'high');
+});
+
+test('代码评审设置与合并审核设置相互独立', () => {
+  const review = defaultAiCodeReviewSettings();
+  assert.equal(review.provider, 'deepseek');
+  assert.equal(review.reasoningEffort, 'high');
+  assert.match(review.rules, /逻辑缺陷/);
+  assert.match(review.prompt, /结论：通过/);
+
+  const mergeReview = defaultAiReviewSettings();
+  assert.notEqual(review.rules, mergeReview.rules);
+  assert.notEqual(review.prompt, mergeReview.rules);
+
+  const normalized = normalizeAiCodeReviewSettings({
+    provider: 'openai',
+    models: { openai: 'code-review-model' },
+    rules: '自定义评审规则',
+    prompt: '自定义评审提示词',
+    language: 'en',
+    reasoningEffort: 'max',
+  });
+  assert.equal(normalized.provider, 'openai');
+  assert.equal(normalized.models.openai, 'code-review-model');
+  assert.equal(normalized.rules, '自定义评审规则');
+  assert.equal(normalized.prompt, '自定义评审提示词');
+  assert.equal(normalized.language, 'en');
+  assert.equal(normalized.reasoningEffort, 'max');
+  assert.equal(normalized.models.deepseek, review.models.deepseek);
+});
+
+test('代码评审提示词包含规则、提示词、文件与差异', () => {
+  const settings = defaultAiCodeReviewSettings();
+  settings.rules = '重点检查并发与资源释放。';
+  settings.prompt = '只输出高优先级问题。';
+  const context: GitCodeReviewContext = {
+    targetBranch: 'main',
+    sourceBranch: 'feature',
+    mergeBase: 'b'.repeat(40),
+    ahead: 2,
+    behind: 1,
+    commits: [],
+    files: [
+      { path: 'src/new.ts', status: 'added', additions: 12, deletions: 0, binary: false },
+      { path: 'src/old.ts', oldPath: 'src/legacy.ts', status: 'renamed', additions: 3, deletions: 4, binary: false },
+    ],
+    diffStat: ' src/new.ts | 12 ++++++++++++',
+    diff: '+export const value = 1;',
+    workingTreeChanges: 1,
+  };
+  const prompt = buildCodeReviewPrompt(settings, 'high', context);
+  assert.match(prompt.system, /重点检查并发与资源释放/);
+  assert.match(prompt.system, /只输出高优先级问题/);
+  assert.match(prompt.system, /结论：通过/);
+  assert.match(prompt.system, /Reason deeply/);
+  assert.match(prompt.user, /A src\/new\.ts/);
+  assert.match(prompt.user, /R src\/legacy\.ts → src\/old\.ts/);
+  assert.match(prompt.user, /Source commits not in target \(ahead\): 2/);
+  assert.match(prompt.user, /\+export const value = 1;/);
+});
+
+test('代码评审结论解析与标签', () => {
+  assert.equal(parseCodeReviewVerdict('结论：通过\n## 变更概览'), 'pass');
+  assert.equal(parseCodeReviewVerdict('**结论**：需修改'), 'changes');
+  assert.equal(parseCodeReviewVerdict('结论：高风险'), 'risky');
+  assert.equal(parseCodeReviewVerdict('结论：不通过'), 'risky');
+  assert.equal(parseCodeReviewVerdict('Verdict: changes requested'), 'changes');
+  assert.equal(parseCodeReviewVerdict('conclusion: PASS'), 'pass');
+  assert.equal(parseCodeReviewVerdict('没有结论行'), undefined);
+  assert.equal(codeReviewVerdictLabel('pass'), '通过');
+  assert.equal(codeReviewVerdictLabel('changes'), '需修改');
+  assert.equal(codeReviewVerdictLabel('risky'), '高风险');
 });
 
 test('思考程度映射到厂商参数', () => {
@@ -184,6 +264,61 @@ test('AiCommitMessageService 解析 OpenAI 兼容响应并清理代码围栏', a
   }
 });
 
+test('AiCodeReviewService 流式返回评审报告与思考过程', async () => {
+  let body: { model?: string; stream?: boolean } | undefined;
+  const server = await listen((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    request.on('end', () => {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.write(
+        `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: '先看差异文件。' } }] })}\n\n`,
+      );
+      response.write(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: '结论：需修改\n## 问题清单\n' } }] })}\n\n`,
+      );
+      response.write(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: '发现一处边界问题。' } }] })}\n\n`,
+      );
+      response.end('data: [DONE]\n\n');
+    });
+  });
+
+  try {
+    const review = defaultAiCodeReviewSettings();
+    review.provider = 'custom';
+    review.models.custom = 'code-review-model';
+    const config = resolveAiProviderConfig('custom', review.models, server.baseUrl);
+    const context: GitCodeReviewContext = {
+      targetBranch: 'main',
+      sourceBranch: 'feature',
+      mergeBase: 'b'.repeat(40),
+      ahead: 1,
+      behind: 0,
+      commits: [],
+      files: [{ path: 'src/a.ts', status: 'modified', additions: 1, deletions: 0, binary: false }],
+      diffStat: ' src/a.ts | 1 +',
+      diff: '+changed',
+      workingTreeChanges: 0,
+    };
+    const chunks: string[] = [];
+    const reasoningChunks: string[] = [];
+    const service = new AiCodeReviewService();
+    const result = await service.review(review, config, 'test-key', context, {
+      onChunk: text => chunks.push(text),
+      onReasoning: text => reasoningChunks.push(text),
+    });
+    assert.equal(result, '结论：需修改\n## 问题清单\n发现一处边界问题。');
+    assert.equal(chunks.join(''), result);
+    assert.equal(reasoningChunks.join(''), '先看差异文件。');
+    assert.equal(body?.model, 'code-review-model');
+    assert.equal(body?.stream, true);
+  } finally {
+    await server.close();
+  }
+});
+
 test('AiMergeAnalysisService 解析流式分析内容与思考过程', async () => {
   const server = await listen((_request, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -261,6 +396,26 @@ test('AiSettingsService 把 API Key 存入 SecretStorage 而不是 globalState',
 
   const saved = await service.saveSettings(customSettings('https://example.com/v1'));
   assert.equal(saved.provider, 'custom');
+  assert.ok(!JSON.stringify([...state.entries()]).includes('sk-test-secret'));
+
+  const codeReviewSettings = normalizeAiCodeReviewSettings(undefined);
+  codeReviewSettings.provider = 'custom';
+  codeReviewSettings.models.custom = 'code-review-model';
+  codeReviewSettings.rules = '评审规则 X';
+  codeReviewSettings.prompt = '评审提示词 Y';
+  codeReviewSettings.reasoningEffort = 'max';
+  await service.saveCodeReviewSettings(codeReviewSettings);
+
+  const storedCodeReview = service.getCodeReviewSettings();
+  assert.equal(storedCodeReview.rules, '评审规则 X');
+  assert.equal(storedCodeReview.prompt, '评审提示词 Y');
+  assert.equal(storedCodeReview.reasoningEffort, 'max');
+  assert.equal(storedCodeReview.provider, 'custom');
+  const codeReviewConfig = service.getCodeReviewRuntimeConfig(storedCodeReview);
+  assert.equal(codeReviewConfig.error, undefined);
+  assert.equal(codeReviewConfig.model, 'code-review-model');
+  // 代码评审设置与合并审核设置彼此独立
+  assert.notEqual(service.getReviewSettings().rules, storedCodeReview.rules);
   assert.ok(!JSON.stringify([...state.entries()]).includes('sk-test-secret'));
 
   await service.deleteApiKey('deepseek');

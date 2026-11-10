@@ -31,6 +31,8 @@
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M13 8a5 5 0 1 1-1.5-3.5"/><path d="M13 3v3.5H9.5"/></svg>',
     commit:
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/></svg>',
+    branch:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="3.5" r="1.7"/><circle cx="4.5" cy="12.5" r="1.7"/><circle cx="11.5" cy="6" r="1.7"/><path d="M4.5 5.2v5.6M6.2 5.7c1.7 0 3.6-.2 4.1-2.1"/></svg>',
   };
 
   function escapeHtml(value) {
@@ -153,6 +155,7 @@
         </div>
         <div class="actions">
           <button class="gl-btn primary" data-action="copySha">${icon('copy')}复制哈希</button>
+          <button class="gl-btn" data-action="createBranch">${icon('branch')}创建新分支</button>
           <button class="gl-btn" data-action="copyMessage">复制信息</button>
           ${
             parents.length

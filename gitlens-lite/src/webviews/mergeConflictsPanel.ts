@@ -16,7 +16,7 @@ import { truncateText } from '../git/formats';
 import type { GitOperationResult } from '../git/models';
 import { Logger } from '../log';
 import type { AiMergeChoice, AiMergeService } from '../services/aiMerge';
-import { AiGenerationError } from '../services/aiCommitMessage';
+import { AiGenerationError } from '../ai/errors';
 import type { AiSettingsService } from '../services/aiSettings';
 import { GitService, type GitRepository } from '../services/gitService';
 import {

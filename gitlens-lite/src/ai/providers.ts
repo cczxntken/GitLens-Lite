@@ -34,6 +34,17 @@ export interface AiReviewSettings {
   reasoningEffort: AiReasoningEffort;
 }
 
+export interface AiCodeReviewSettings {
+  provider: AiProviderId;
+  models: Record<AiProviderId, string>;
+  rules: string;
+  prompt: string;
+  language: AiLanguage;
+  reasoningEffort: AiReasoningEffort;
+}
+
+export const AiUserAgent = 'gitlens-lite/1.10.0';
+
 const ProviderList: AiProviderDefinition[] = [
   {
     id: 'deepseek',
@@ -128,6 +139,29 @@ export const DefaultReviewRules = [
   '...',
 ].join('\n');
 
+export const DefaultCodeReviewRules = [
+  '你是一名资深代码审查专家。请审查该分支相对当前分支引入的代码差异，只评论差异代码，不要评论未改动的代码。逐项检查：',
+  '1. 逻辑缺陷：条件分支覆盖、边界条件、空值/越界、异常与失败路径。',
+  '2. 并发与状态：共享状态、异步竞态、幂等性、资源生命周期与清理。',
+  '3. 接口与兼容：公共接口、数据格式、序列化字段、配置项与外部依赖是否被破坏。',
+  '4. 性能与资源：高频路径重复计算、无意义 I/O、内存与句柄泄漏。',
+  '5. 安全：注入、路径穿越、命令执行、密钥与隐私泄漏。',
+  '6. 可维护性：重复逻辑、过度抽象、无效日志与掩盖真实错误的兜底。',
+  '7. 测试：是否缺少覆盖新增分支与失败路径的测试。',
+  '能定位时给出文件与行号，并说明影响与修复建议；没有发现的问题不要编造。',
+].join('\n');
+
+export const DefaultCodeReviewPrompt = [
+  '输出使用 Markdown，结构如下：',
+  '结论：通过 | 需修改 | 高风险',
+  '## 变更概览',
+  '用一两句话说明这次分支改动做了什么。',
+  '## 问题清单',
+  '按严重程度从高到低排列，每条使用 `【高|中|低】文件:行号 — 问题标题`，随后说明影响与修复建议。没有问题时写“未发现明显问题”。',
+  '## 改进建议',
+  '给出可执行的测试、重构或文档补充建议。',
+].join('\n');
+
 export const DefaultCustomFormat = [
   '使用以下格式生成提交信息：',
   '<type>(<scope>): <subject>',
@@ -163,14 +197,20 @@ export function getAiProvider(id: AiProviderId): AiProviderDefinition {
   return ProviderList.find(provider => provider.id === id) ?? ProviderList[0]!;
 }
 
-export function defaultAiSettings(): AiSettings {
+function normalizeModels(value: unknown): Record<AiProviderId, string> {
+  const stored = isRecord(value) ? value : {};
   const models = {} as Record<AiProviderId, string>;
-  for (const provider of ProviderList) {
-    models[provider.id] = provider.defaultModel;
+  for (const definition of ProviderList) {
+    const custom = stringValue(stored[definition.id], '').trim();
+    models[definition.id] = custom || definition.defaultModel;
   }
+  return models;
+}
+
+export function defaultAiSettings(): AiSettings {
   return {
     provider: 'deepseek',
-    models,
+    models: normalizeModels(undefined),
     customBaseUrl: '',
     format: 'conventional',
     customFormat: DefaultCustomFormat,
@@ -184,16 +224,10 @@ export function normalizeAiSettings(value: unknown): AiSettings {
   if (!isRecord(value)) return defaults;
 
   const provider = isAiProviderId(value.provider) ? value.provider : defaults.provider;
-  const storedModels = isRecord(value.models) ? value.models : {};
-  const models = {} as Record<AiProviderId, string>;
-  for (const definition of ProviderList) {
-    const custom = stringValue(storedModels[definition.id], '').trim();
-    models[definition.id] = custom || definition.defaultModel;
-  }
 
   return {
     provider,
-    models,
+    models: normalizeModels(value.models),
     customBaseUrl: stringValue(value.customBaseUrl, defaults.customBaseUrl).trim(),
     format: isAiCommitFormat(value.format) ? value.format : defaults.format,
     customFormat: stringValue(value.customFormat, defaults.customFormat),
@@ -203,13 +237,9 @@ export function normalizeAiSettings(value: unknown): AiSettings {
 }
 
 export function defaultAiReviewSettings(): AiReviewSettings {
-  const models = {} as Record<AiProviderId, string>;
-  for (const provider of ProviderList) {
-    models[provider.id] = provider.defaultModel;
-  }
   return {
     provider: 'deepseek',
-    models,
+    models: normalizeModels(undefined),
     rules: DefaultReviewRules,
     language: 'zh-CN',
     reasoningEffort: 'medium',
@@ -220,17 +250,35 @@ export function normalizeAiReviewSettings(value: unknown): AiReviewSettings {
   const defaults = defaultAiReviewSettings();
   if (!isRecord(value)) return defaults;
 
-  const storedModels = isRecord(value.models) ? value.models : {};
-  const models = {} as Record<AiProviderId, string>;
-  for (const definition of ProviderList) {
-    const custom = stringValue(storedModels[definition.id], '').trim();
-    models[definition.id] = custom || definition.defaultModel;
-  }
+  return {
+    provider: isAiProviderId(value.provider) ? value.provider : defaults.provider,
+    models: normalizeModels(value.models),
+    rules: stringValue(value.rules, defaults.rules),
+    language: isAiLanguage(value.language) ? value.language : defaults.language,
+    reasoningEffort: isAiReasoningEffort(value.reasoningEffort) ? value.reasoningEffort : defaults.reasoningEffort,
+  };
+}
+
+export function defaultAiCodeReviewSettings(): AiCodeReviewSettings {
+  return {
+    provider: 'deepseek',
+    models: normalizeModels(undefined),
+    rules: DefaultCodeReviewRules,
+    prompt: DefaultCodeReviewPrompt,
+    language: 'zh-CN',
+    reasoningEffort: 'high',
+  };
+}
+
+export function normalizeAiCodeReviewSettings(value: unknown): AiCodeReviewSettings {
+  const defaults = defaultAiCodeReviewSettings();
+  if (!isRecord(value)) return defaults;
 
   return {
     provider: isAiProviderId(value.provider) ? value.provider : defaults.provider,
-    models,
+    models: normalizeModels(value.models),
     rules: stringValue(value.rules, defaults.rules),
+    prompt: stringValue(value.prompt, defaults.prompt),
     language: isAiLanguage(value.language) ? value.language : defaults.language,
     reasoningEffort: isAiReasoningEffort(value.reasoningEffort) ? value.reasoningEffort : defaults.reasoningEffort,
   };

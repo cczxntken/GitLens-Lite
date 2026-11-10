@@ -11,7 +11,7 @@ import {
 import type { AiReasoningEffort, AiReviewSettings, AiRuntimeConfig } from '../ai/providers';
 import type { GitOperationResult } from '../git/models';
 import { Logger } from '../log';
-import { AiGenerationError } from './aiCommitMessage';
+import { AiGenerationError } from '../ai/errors';
 import { AiMergeResolverService } from './aiMergeResolver';
 import type { GitRepository } from './gitService';
 

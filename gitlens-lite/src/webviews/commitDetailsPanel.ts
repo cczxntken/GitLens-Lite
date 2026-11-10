@@ -134,6 +134,9 @@ export class CommitDetailsController implements Disposable {
         await env.clipboard.writeText(sha);
         window.setStatusBarMessage('已复制提交哈希', 2000);
         break;
+      case 'createBranch':
+        await commands.executeCommand(Commands.createBranch, { root, sha });
+        break;
       case 'copyMessage': {
         const details = this._details ?? (await GitService.findRepository(root)?.getCommitDetails(sha));
         if (details != null) {

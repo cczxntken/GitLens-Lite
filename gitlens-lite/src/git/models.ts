@@ -101,6 +101,19 @@ export interface GitMergeAnalysisContext {
   workingTreeChanges: number;
 }
 
+export interface GitCodeReviewContext {
+  targetBranch: string;
+  sourceBranch: string;
+  mergeBase: string;
+  ahead: number;
+  behind: number;
+  commits: GitCommit[];
+  files: GitCommitFile[];
+  diffStat: string;
+  diff: string;
+  workingTreeChanges: number;
+}
+
 export interface GitMergeState {
   mergeHead: string;
   targetBranch?: string;

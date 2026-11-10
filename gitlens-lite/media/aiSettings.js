@@ -5,6 +5,7 @@
   let activeTab = 'general';
   let generalDraft = null;
   let reviewDraft = null;
+  let codeReviewDraft = null;
   let status = { scope: '', kind: '', message: '' };
   let settled = false;
   let handshakeAttempts = 0;
@@ -37,6 +38,8 @@
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M9 3h4v4M13 3 7.5 8.5"/><path d="M12 9.5V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2.5"/></svg>',
     review:
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 3h10v10H3V3Z"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"/></svg>',
+    code:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="m6 4-4 4 4 4M10 4l4 4-4 4"/></svg>',
   };
 
   const reasoningOptions = [
@@ -79,7 +82,12 @@
   }
 
   function keyState(tab, providerId) {
-    const states = tab === 'general' ? data.general.apiKeyStates : data.review.apiKeyStates;
+    const states =
+      tab === 'general'
+        ? data.general.apiKeyStates
+        : tab === 'review'
+          ? data.review.apiKeyStates
+          : data.codeReview.apiKeyStates;
     return states[providerId] === true;
   }
 
@@ -190,11 +198,11 @@
       </div>`;
   }
 
-  function reviewBaseUrl(provider) {
+  function baseUrlField(provider, customBaseUrl) {
     if (provider.customBaseUrl) {
       return `<div class="field">
         <span class="field-label">Base URL</span>
-        <div class="readonly-value"><code>${escapeHtml(data.review.customBaseUrl || '未配置')}</code><span class="readonly-tag">AI 设置</span></div>
+        <div class="readonly-value"><code>${escapeHtml(customBaseUrl || '未配置')}</code><span class="readonly-tag">AI 设置</span></div>
         <span class="field-hint">自定义 Base URL 在“AI 提交信息”标签页中配置。<button class="link-btn" data-action="switchTab" data-tab="general">去配置 ${icon('external')}</button></span>
       </div>`;
     }
@@ -225,7 +233,7 @@
           <select id="review-provider" class="select-input">${providerOptions(reviewDraft.provider)}</select>
           <span class="field-hint">${escapeHtml(provider.description)}${provider.apiKeyUrl ? ` · <button class="link-btn" data-action="openDocs" data-url="${escapeHtml(provider.apiKeyUrl)}">获取 API Key ${icon('external')}</button>` : ''}</span>
         </label>
-        ${reviewBaseUrl(provider)}
+        ${baseUrlField(provider, data.review.customBaseUrl)}
         <label class="field">
           <span class="field-label">模型</span>
           <input id="review-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(reviewDraft.models[reviewDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.defaultModel || '例如 gpt-4o-mini')}" />
@@ -268,17 +276,99 @@
       </div>`;
   }
 
+  function codeReviewForm() {
+    const provider = providerFor(codeReviewDraft.provider);
+    const hasKey = keyState('codeReview', provider.id);
+    const languageOptions = [
+      ['zh-CN', '简体中文'],
+      ['en', 'English'],
+    ]
+      .map(([value, label]) => `<option value="${value}"${codeReviewDraft.language === value ? ' selected' : ''}>${label}</option>`)
+      .join('');
+    const effort = reasoningOptions.find(item => item[0] === codeReviewDraft.reasoningEffort) || reasoningOptions[3];
+    const effortOptions = reasoningOptions
+      .map(([value, label]) => `<option value="${value}"${codeReviewDraft.reasoningEffort === value ? ' selected' : ''}>${label}</option>`)
+      .join('');
+
+    return `<div class="settings-card">
+        <div class="card-head"><h2>评审模型</h2><span class="card-hint">与提交信息、合并分析相互独立</span></div>
+        <label class="field">
+          <span class="field-label">AI 厂商</span>
+          <select id="codeReview-provider" class="select-input">${providerOptions(codeReviewDraft.provider)}</select>
+          <span class="field-hint">${escapeHtml(provider.description)}${provider.apiKeyUrl ? ` · <button class="link-btn" data-action="openDocs" data-url="${escapeHtml(provider.apiKeyUrl)}">获取 API Key ${icon('external')}</button>` : ''}</span>
+        </label>
+        ${baseUrlField(provider, data.codeReview.customBaseUrl)}
+        <label class="field">
+          <span class="field-label">模型</span>
+          <input id="codeReview-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(codeReviewDraft.models[codeReviewDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.defaultModel || '例如 gpt-4o-mini')}" />
+          <span class="field-hint">用于分支差异代码评审的模型。默认值：<code>${escapeHtml(provider.defaultModel || '未设置')}</code></span>
+        </label>
+        <div class="field">
+          <span class="field-label">API Key</span>
+          <div class="key-state-row">
+            <span class="key-state ${hasKey ? 'configured' : 'missing'}">${hasKey ? '已配置' : '未配置'}</span>
+            ${
+              hasKey
+                ? '<span class="field-hint">与提交信息生成、合并分析共用该厂商的密钥，无需重复填写。</span>'
+                : '<button class="gl-btn" data-action="switchTab" data-tab="general">去配置密钥</button>'
+            }
+          </div>
+        </div>
+        <label class="field">
+          <span class="field-label">思考程度</span>
+          <select id="codeReview-reasoning" class="select-input">${effortOptions}</select>
+          <span class="field-hint">${escapeHtml(effort[2])}。仅用于代码评审，可与提交信息、合并分析使用不同深度。</span>
+        </label>
+      </div>
+
+      <div class="settings-card">
+        <div class="card-head"><h2>评审规则与提示词</h2><span class="card-hint">随差异代码一起发送</span></div>
+        <label class="field">
+          <span class="field-label">评审规则</span>
+          <textarea id="codeReview-rules" class="text-area rules-area" rows="8" spellcheck="false">${escapeHtml(codeReviewDraft.rules)}</textarea>
+          <span class="field-hint">逐项检查要求，会与分支差异、变更文件列表、提交记录一起发送给评审模型。留空则只使用默认通用要求。</span>
+        </label>
+        <label class="field">
+          <span class="field-label">自定义提示词</span>
+          <textarea id="codeReview-prompt" class="text-area prompt-area" rows="7" spellcheck="false">${escapeHtml(codeReviewDraft.prompt)}</textarea>
+          <span class="field-hint">输出格式与额外要求。建议保留“结论：通过 | 需修改 | 高风险”这一行，用于分支详情面板的结论徽标。</span>
+        </label>
+        <label class="field">
+          <span class="field-label">输出语言</span>
+          <select id="codeReview-language" class="select-input">${languageOptions}</select>
+        </label>
+      </div>
+
+      <div class="panel-footer">
+        <span class="footer-note">${hasKey ? '评审模型密钥已配置。' : '评审模型尚未配置密钥。'}</span>
+        <button class="gl-btn primary" data-action="saveCodeReview">${icon('check')}保存评审设置</button>
+      </div>`;
+  }
+
   function render() {
     const generalActive = activeTab === 'general';
+    const reviewActive = activeTab === 'review';
+    const codeReviewActive = activeTab === 'codeReview';
     const provider = providerFor(generalDraft.provider);
     const reviewProvider = providerFor(reviewDraft.provider);
+    const codeReviewProvider = providerFor(codeReviewDraft.provider);
+    const title = generalActive
+      ? icon('sparkle') + 'AI 提交信息'
+      : reviewActive
+        ? icon('review') + 'AI 合并分析与合并'
+        : icon('code') + 'AI 代码评审';
+    const sub = generalActive
+      ? '配置提交信息生成模型、密钥、格式与思考程度。'
+      : reviewActive
+        ? '配置合并可行性审核模型与审核规范；密钥沿用 AI 设置中对应厂商的配置。'
+        : '配置分支差异代码评审的模型、思考程度、评审规则与提示词；密钥沿用 AI 设置中对应厂商的配置。';
     app.className = '';
     app.innerHTML = `<div class="settings-app">
       <header class="settings-head">
         <div class="title-row">
           <div>
             <p class="eyebrow">GitLens Lite · AI 设置</p>
-            <h1>${generalActive ? icon('sparkle') + 'AI 提交信息' : icon('review') + 'AI 合并分析与合并'}</h1>
+            <h1>${title}</h1>
           </div>
           <button class="gl-icon-btn" data-action="close" title="关闭" aria-label="关闭">${icon('close')}</button>
         </div>
@@ -286,11 +376,14 @@
           <button class="settings-tab${generalActive ? ' active' : ''}" role="tab" aria-selected="${generalActive}" data-action="switchTab" data-tab="general">
             ${icon('sparkle')}AI 提交信息
           </button>
-          <button class="settings-tab${generalActive ? '' : ' active'}" role="tab" aria-selected="${!generalActive}" data-action="switchTab" data-tab="review">
+          <button class="settings-tab${reviewActive ? ' active' : ''}" role="tab" aria-selected="${reviewActive}" data-action="switchTab" data-tab="review">
             ${icon('review')}合并分析
           </button>
+          <button class="settings-tab${codeReviewActive ? ' active' : ''}" role="tab" aria-selected="${codeReviewActive}" data-action="switchTab" data-tab="codeReview">
+            ${icon('code')}代码评审
+          </button>
         </div>
-        <p class="settings-sub">${generalActive ? '配置提交信息生成模型、密钥、格式与思考程度。' : '配置合并可行性审核模型与审核规范；密钥沿用 AI 设置中对应厂商的配置。'}</p>
+        <p class="settings-sub">${sub}</p>
       </header>
 
       ${
@@ -306,19 +399,20 @@
               <span class="security-icon">${icon('key')}</span>
               <div>
                 <strong>使用统一的 API Key</strong>
-                <p>审核模型与提交信息生成共用 SecretStorage 中对应厂商的密钥。切换到其他厂商时，请先在“AI 提交信息”标签页配置该厂商密钥。当前厂商：${escapeHtml(provider.label)} / 审核厂商：${escapeHtml(reviewProvider.label)}。</p>
+                <p>${reviewActive ? '审核模型' : '评审模型'}与提交信息生成共用 SecretStorage 中对应厂商的密钥。切换到其他厂商时，请先在“AI 提交信息”标签页配置该厂商密钥。当前厂商：${escapeHtml(provider.label)} / ${reviewActive ? '审核' : '评审'}厂商：${escapeHtml(reviewActive ? reviewProvider.label : codeReviewProvider.label)}。</p>
               </div>
             </section>`
       }
 
-      ${generalActive ? generalForm() : reviewForm()}
+      ${generalActive ? generalForm() : reviewActive ? reviewForm() : codeReviewForm()}
       ${statusHtml()}
     </div>`;
   }
 
   function applyPayload(payload, message) {
     data = payload;
-    activeTab = payload.activeTab === 'review' ? 'review' : 'general';
+    activeTab =
+      payload.activeTab === 'review' ? 'review' : payload.activeTab === 'codeReview' ? 'codeReview' : 'general';
     generalDraft = {
       provider: payload.general.settings.provider,
       models: { ...payload.general.settings.models },
@@ -337,6 +431,14 @@
       language: payload.review.settings.language,
       reasoningEffort: payload.review.settings.reasoningEffort,
     };
+    codeReviewDraft = {
+      provider: payload.codeReview.settings.provider,
+      models: { ...payload.codeReview.settings.models },
+      rules: payload.codeReview.settings.rules,
+      prompt: payload.codeReview.settings.prompt,
+      language: payload.codeReview.settings.language,
+      reasoningEffort: payload.codeReview.settings.reasoningEffort,
+    };
     status = message ? { scope: activeTab, kind: 'success', message } : { scope: '', kind: '', message: '' };
     render();
   }
@@ -353,7 +455,7 @@
   }
 
   function switchTab(tab) {
-    if (tab !== 'general' && tab !== 'review') return;
+    if (tab !== 'general' && tab !== 'review' && tab !== 'codeReview') return;
     activeTab = tab;
     status = { scope: '', kind: '', message: '' };
     vscode.postMessage({ type: 'action', action: 'switchTab', tab });
@@ -378,6 +480,13 @@
       render();
       return;
     }
+    if (target.id === 'codeReview-provider') {
+      codeReviewDraft.models[codeReviewDraft.provider] =
+        document.getElementById('codeReview-model')?.value?.trim() || codeReviewDraft.models[codeReviewDraft.provider];
+      codeReviewDraft.provider = target.value;
+      render();
+      return;
+    }
     if (target.id === 'general-format') {
       generalDraft.format = target.value;
       render();
@@ -397,6 +506,14 @@
     }
     if (target.id === 'review-reasoning') {
       reviewDraft.reasoningEffort = target.value;
+      return;
+    }
+    if (target.id === 'codeReview-language') {
+      codeReviewDraft.language = target.value;
+      return;
+    }
+    if (target.id === 'codeReview-reasoning') {
+      codeReviewDraft.reasoningEffort = target.value;
       return;
     }
     if (target.id === 'general-clear-key' && target instanceof HTMLInputElement) {
@@ -419,6 +536,12 @@
       reviewDraft.models[reviewDraft.provider] = target.value;
     } else if (target.id === 'review-rules') {
       reviewDraft.rules = target.value;
+    } else if (target.id === 'codeReview-model') {
+      codeReviewDraft.models[codeReviewDraft.provider] = target.value;
+    } else if (target.id === 'codeReview-rules') {
+      codeReviewDraft.rules = target.value;
+    } else if (target.id === 'codeReview-prompt') {
+      codeReviewDraft.prompt = target.value;
     }
   });
 
@@ -476,6 +599,35 @@
         },
         apiKey,
         clearApiKey: generalDraft.clearApiKey,
+      });
+      return;
+    }
+    if (action === 'saveCodeReview') {
+      const modelInput = document.getElementById('codeReview-model');
+      if (modelInput instanceof HTMLInputElement) {
+        codeReviewDraft.models[codeReviewDraft.provider] =
+          modelInput.value.trim() || providerFor(codeReviewDraft.provider).defaultModel;
+      }
+      const rulesInput = document.getElementById('codeReview-rules');
+      if (rulesInput instanceof HTMLTextAreaElement) {
+        codeReviewDraft.rules = rulesInput.value;
+      }
+      const promptInput = document.getElementById('codeReview-prompt');
+      if (promptInput instanceof HTMLTextAreaElement) {
+        codeReviewDraft.prompt = promptInput.value;
+      }
+      setStatus('codeReview', '', '正在保存…');
+      vscode.postMessage({
+        type: 'action',
+        action: 'saveCodeReview',
+        settings: {
+          provider: codeReviewDraft.provider,
+          models: codeReviewDraft.models,
+          rules: codeReviewDraft.rules,
+          prompt: codeReviewDraft.prompt,
+          language: codeReviewDraft.language,
+          reasoningEffort: codeReviewDraft.reasoningEffort,
+        },
       });
       return;
     }

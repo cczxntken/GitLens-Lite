@@ -11,7 +11,7 @@
 
 ### 非目标
 
-- 不做 GitLens Pro 的 Launchpad、Worktrees、Cloud Patches、PR 集成；AI 仅用于提交信息生成。
+- 不做 GitLens Pro 的 Launchpad、Worktrees、Cloud Patches、PR 集成；AI 用于提交信息生成、合并可行性分析、AI 合并与分支差异代码评审。
 - 不做浏览器版扩展（`browser` 入口）、远程开发专用逻辑。
 - 不做完整的 Rebase 编辑器、提交编辑；合并冲突处理仅覆盖 merge/pull 产生的 `MERGE_HEAD` 状态。
 - 不追求 GitLens 1172 条命令的规模，只覆盖高频命令。
@@ -28,7 +28,7 @@ gitlens-lite/
 │   ├── annotations/
 │   │   ├── annotationsController.ts  # 行尾/追溯列/热力图/变更
 │   │   └── colors.ts                 # 十六进制插值
-│   ├── commands/index.ts         # 37 条命令
+│   ├── commands/index.ts         # 41 条命令
 │   ├── features/
 │   │   ├── statusBar.ts
 │   │   ├── hover.ts
@@ -40,24 +40,28 @@ gitlens-lite/
 │   │   ├── formats.ts            # 模板/相对时间（纯函数）
 │   │   ├── remote.ts             # 远程 URL → Web 链接（纯函数）
 │   ├── ai/
-│   │   ├── providers.ts          # 厂商、默认模型、提交提示词、思考程度
+│   │   ├── providers.ts          # 厂商、默认模型、提交/评审提示词、思考程度
 │   │   ├── mergeAnalysis.ts      # 合并分析提示词与结论解析
-│   │   └── mergeResolution.ts    # 冲突块解析、冲突合并/合并提交信息提示词与响应解析
+│   │   ├── mergeResolution.ts    # 冲突块解析、冲突合并/合并提交信息提示词与响应解析
+│   │   ├── codeReview.ts         # 代码评审提示词与结论解析
+│   │   └── errors.ts             # AI 调用错误类型
 │   ├── services/
 │   │   ├── gitCli.ts             # execFile 封装
 │   │   ├── gitService.ts         # 仓库发现、查询、缓存、监听
 │   │   ├── gitContentProvider.ts # gitlens-lite: 虚拟文档
 │   │   ├── avatar.ts             # Gravatar 地址
 │   │   ├── avatarService.ts      # 头像下载、PNG/SVG 缓存、首字母回退
-│   │   ├── aiSettings.ts         # 提交/审核非敏感设置 + SecretStorage 密钥
+│   │   ├── aiSettings.ts         # 提交/审核/代码评审非敏感设置 + SecretStorage 密钥
+│   │   ├── aiChat.ts             # OpenAI 兼容 SSE 流式客户端（合并分析/代码评审共用）
 │   │   ├── aiCommitMessage.ts    # 提交信息请求、响应清理、取消/超时
-│   │   ├── aiMergeAnalysis.ts    # 合并分析 SSE 流式请求
+│   │   ├── aiMergeAnalysis.ts    # 合并分析请求（复用 aiChat）
+│   │   ├── aiCodeReview.ts       # 分支差异代码评审请求（复用 aiChat）
 │   │   ├── aiMergeResolver.ts    # AI 冲突合并/合并提交信息非流式请求
 │   │   └── aiMerge.ts            # 冲突扫描、文本冲突写回、二进制与单侧冲突分类
 │   ├── views/                    # 9 个 TreeDataProvider
 │   └── webviews/                 # 提交详情、分支详情、合并冲突、AI 设置、消息协议
 ├── media/                        # Webview CSS/JS、图标
-├── test/unit/                    # 39 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
+├── test/unit/                    # 43 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
 ├── test/integration/             # @vscode/test-electron
 └── docs/                         # 调研、设计、验证、截图
 ```
@@ -206,12 +210,14 @@ activate()
 
 多仓库时通过 `repositoriesOrBuild()` 统一生成仓库根节点；单仓库直接展示内容，减少层级。
 
+分支节点展开后的提交节点（以及提交视图中的提交节点）共用 `gitlens-lite.commit` 上下文，右键菜单提供“创建新分支…”，以该提交 SHA 为起点。
+
 ## 7. Webview
 
 ### 7.1 提交详情
 
 - `CommitDetailsController` 单例编辑器面板；`retainContextWhenHidden=false`，隐藏后重新加载并重新 handshake。
-- 消息：`ready` → `render`；`action`（copySha/copyMessage/diffPrevious/openRemote/openFile/openCommit/refresh）。
+- 消息：`ready` → `render`；`action`（copySha/copyMessage/createBranch/diffPrevious/openRemote/openFile/openCommit/refresh）。
 - 面板标题：`shortSha · 截断 subject`。
 - 载荷在 host 端完成格式化（日期、相对时间、头像、远程可用性），webview 只负责渲染与交互。
 - HTML/CSS 全部使用 VS Code 主题变量；CSP 允许扩展资源、https 图片与 inline style。
@@ -220,7 +226,7 @@ activate()
 
 - `BranchDetailsController` 单例面板；标题为 `分支名 · 当前分支/远程分支/分支`。
 - 载荷：分支类型与全名、上游跟踪、相对当前分支的领先/落后与共同祖先、最新提交、提交总数与提交列表（初始 40 条，可继续加载）。
-- 动作：切换、拉取（仅当前分支）、推送（本地分支，无上游时选择远程并设置上游）、合并（默认/仅快进/禁止快进）、变基、重置（soft/mixed/hard）、重命名、删除、复制分支名/最新哈希、fetch、在浏览器打开；具体 Git 命令统一走 `commands`，确认、错误提示与刷新保持一致。
+- 动作：切换、创建新分支、拉取（仅当前分支）、推送（本地分支，无上游时选择远程并设置上游）、合并（默认/仅快进/禁止快进）、变基、重置（soft/mixed/hard）、重命名、删除、复制分支名/最新哈希、fetch、在浏览器打开；具体 Git 命令统一走 `commands`，确认、错误提示与刷新保持一致。
 - 删除或重命名成功后同步更新面板；分支被外部删除时显示错误状态。
 - 监听 `GitService.onDidChange`，面板可见时自动刷新；`retainContextWhenHidden=false`，隐藏后通过 ready 握手重新渲染。
 
@@ -243,9 +249,10 @@ activate()
 
 ### 7.4 AI 设置与思考程度
 
-- `AiSettingsPanelController` 单例面板，用 Tab 切换两个配置页：
+- `AiSettingsPanelController` 单例面板，用 Tab 切换三个配置页：
   - **AI 提交信息**：厂商、Base URL（自定义）、模型、API Key、提交信息格式、自定义格式、输出语言、思考程度。
   - **合并分析**：审核模型厂商/模型、API Key 状态、自定义审核规范、输出语言与**独立的思考程度**。
+  - **代码评审**：评审模型厂商/模型、API Key 状态、评审规则、自定义提示词、输出语言与**独立的思考程度**。
 - 厂商默认值：
   - DeepSeek `https://api.deepseek.com` / `deepseek-flash`
   - OpenAI `https://api.openai.com/v1` / `gpt-5.4-mini`
@@ -253,8 +260,8 @@ activate()
   - OpenCode Go `https://opencode.ai/inference/go/v1` / `glm-5.3-flash`
   - Gemini `https://generativelanguage.googleapis.com/v1beta/openai` / `gemini-3-flash`
   - 自定义 OpenAI 兼容 Base URL / 模型
-- 非敏感设置写入 `globalState`（提交设置与审核设置分开）；API Key 通过 `context.secrets`（VS Code SecretStorage）保存，由操作系统钥匙串保护，不写入 `settings.json`、不写入 globalState、不返回 Webview。
-- 提交与审核的思考程度分别存储；分析请求使用审核设置的 `reasoningEffort`，提交请求使用提交设置的 `reasoningEffort`；AI 合并的冲突解决与合并提交信息共用审核设置的模型/密钥/语言/思考程度，冲突解决另外使用审核规范。
+- 非敏感设置写入 `globalState`（提交设置 `gitlens-lite.ai.settings`、审核设置 `gitlens-lite.ai.review`、代码评审设置 `gitlens-lite.ai.codeReview` 三份独立存储）；API Key 通过 `context.secrets`（VS Code SecretStorage）保存，由操作系统钥匙串保护，不写入 `settings.json`、不写入 globalState、不返回 Webview。
+- 提交、合并审核与代码评审的思考程度分别存储；分析请求使用审核设置的 `reasoningEffort`，代码评审使用代码评审设置的 `reasoningEffort`，提交请求使用提交设置的 `reasoningEffort`；AI 合并的冲突解决与合并提交信息共用审核设置的模型/密钥/语言/思考程度，冲突解决另外使用审核规范。
 - 思考程度 `none/low/medium/high/max` 映射：
   - DeepSeek：`none` 关闭 thinking，其余传 `thinking.enabled + reasoning_effort`；
   - OpenAI：`max` 映射 `xhigh`；
@@ -271,10 +278,10 @@ activate()
   - merge-base、target...source 的领先/落后；
   - `git merge-tree --write-tree --name-only --no-messages` 的无侵入冲突预检；
   - 源分支最多 30 条提交、源/目标 `diff --stat`、源分支 diff（提示词内限制 50,000 字符）、工作区更改数量。
-- `AiMergeAnalysisService` 使用 OpenAI 兼容 `/chat/completions` 的 SSE 流：
-  - 解析 `delta.content` 与可选 `delta.reasoning_content`；
-  - 分析请求超时 180 秒，支持 CancellationToken 取消；
-  - 分析结果使用 `结论：安全 | 需注意 | 高风险` 解析为 verdict。
+- 合并分析与代码评审共用 `streamAiChat`（`src/services/aiChat.ts`）请求 OpenAI 兼容 `/chat/completions` 的 SSE 流：
+  - 解析 `delta.content` 与可选 `delta.reasoning_content`；非 `text/event-stream` 响应按普通 JSON 兼容；
+  - 请求超时 180 秒，支持 CancellationToken 取消；错误类型统一为 `AiGenerationError`；
+  - 合并分析结果使用 `结论：安全 | 需注意 | 高风险` 解析为 verdict；代码评审结果使用 `结论：通过 | 需修改 | 高风险`。
 - 分支详情 Webview 使用可展开的“分析过程与结果”窗口：
   - 步骤：读取分支与合并基线、检测潜在冲突、收集提交/摘要、调用模型、接收分析、生成结论；
   - 流式输出最终文本，厂商返回思考内容时展示“模型思考过程”；
@@ -306,12 +313,28 @@ activate()
   - 每次异步流程使用递增 run id 与 `CancellationTokenSource`，丢弃过期结果；Git watcher 重渲染时不会取消正在执行的合并步骤；
   - 冲突面板通过 `GitService.onDidChange` 刷新，AI 状态独立于 Git 状态保存在控制器中。
 
+### 7.7 AI 代码评审
+
+- 入口：分支详情面板在非当前分支且存在当前分支时显示“AI 代码评审”区域，动作包括“评审设置”“AI 评审分支差异”“取消评审”。
+- `GitRepository.getCodeReviewContext(source, target)` 收集：
+  - `merge-base(target, source)`（无共同祖先时返回空，面板提示无法评审）；
+  - target...source 的领先/落后、源分支最多 30 条提交、`git status` 更改数量；
+  - `diff --numstat -M` + `diff --name-status -M` 合并出的变更文件（含重命名与二进制标记）、`diff --stat`、`diff --unified=3 -M` 差异正文。
+- `AiCodeReviewService` 经 `streamAiChat` 请求模型；提示词由 `buildCodeReviewPrompt` 生成：
+  - system：资深评审角色、只评审差异代码、输出语言、思考程度、评审规则、自定义提示词，以及固定的 `结论：通过 | 需修改 | 高风险` 约定；
+  - user：目标/源分支、merge-base、领先/落后、工作区更改、变更文件列表（最多 200 条）、源提交、diff stat 与差异正文（上限 80,000 字符，超出截断并标注）。
+- 评审结果：
+  - 流式展示报告与思考过程，保留上限 40,000 字符；
+  - `parseCodeReviewVerdict` 解析结论行为 `pass / changes / risky`，顶部展示结论徽标，失败或取消时保留已接收内容；
+  - 评审状态保存在 `BranchDetailsController`，分支 SHA、当前分支或选择分支变化、切换分支、拉取/合并/变基/重置/重命名时自动取消并清空。
+
 ## 8. 命令与安全
 
-- 37 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
+- 41 条命令统一 `safe` 包装：捕获异常 → error 日志 + 用户错误提示，不让异常穿透扩展宿主。
 - 命令参数可以是 `Uri`（资源管理器）、`GitViewNode`（视图右键）或普通对象（TreeItem.command / Webview）；`readArgs` 归一化并优先读取 `data`。
 - 写操作：
   - `checkoutBranch` 先弹模态确认，再执行 `git checkout <name>`（参数数组）；远程分支通过 `checkout -b <local> --track <remote>` 创建本地跟踪分支。
+  - `createBranch` 接收 `root + sha/branch` 作为起点（缺省 `HEAD`），输入分支名后选择“创建并切换”或“仅创建”；`GitRepository.createBranch` 先 `check-ref-format --branch` 校验名称，再执行 `checkout -b` 或 `branch`。
   - `pullCurrent` 仅作用于当前分支，要求已设置上游，执行 `git pull --no-edit`；失败时保留 Git 的合并/变基中间状态并显示原始输出。
   - `pushBranch` 支持当前或非当前本地分支：有上游时按上游 refspec 推送，无上游时选择远程并执行 `git push --set-upstream`。
   - `mergeBranch` / `rebaseBranch` / `resetCurrent` 先选择模式并模态确认，再执行对应 Git 命令；合并/变基冲突时保留 Git 的中间状态并提示继续或取消方式。
@@ -320,7 +343,7 @@ activate()
   - `renameBranch` 先用 `check-ref-format --branch` 校验名称；`deleteBranch` 先用 `-d`，未完全合并时再询问是否 `-D`。
   - `fetch` 使用带进度通知的 `git fetch --all --prune`。
   - `generateCommitMessage` 只发送已暂存 diff；未配置 API Key 时引导打开 AI 设置；生成结果写入原生 SCM 提交框。
-  - `openAiSettings` 打开 AI 设置面板；API Key 仅经 `SecretStorage` 写入 OS 钥匙串。
+  - `openAiSettings` / `openAiReviewSettings` / `openAiCodeReviewSettings` 打开 AI 设置面板对应标签页；API Key 仅经 `SecretStorage` 写入 OS 钥匙串。
   - stash 通过集成终端执行，执行前确认。
 - 远程链接只生成并 `openExternal`，不访问令牌。
 - 未实现任何 shell 字符串拼接。
@@ -334,7 +357,7 @@ activate()
 
 ## 10. 测试与验证
 
-- 单元测试：39 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/流式分析/SecretStorage 隔离，以及冲突块解析/diff3/CRLF/多块写回、AI 冲突响应解析、合并提交信息提示词与规范化、AI 合并请求 mock。
+- 单元测试：43 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/流式分析/SecretStorage 隔离，代码评审默认设置与规范化、评审提示词与结论解析、评审流式请求 mock，以及冲突块解析/diff3/CRLF/多块写回、AI 冲突响应解析、合并提交信息提示词与规范化、AI 合并请求 mock。
 - 集成测试：真实 VS Code 扩展宿主 + 临时多分支仓库，验证：
   - 扩展激活、API 返回；
   - 仓库发现（main 分支）；
@@ -347,7 +370,7 @@ activate()
   - 分支详情面板打开（`feature · 分支`）；
   - 拉取当前分支、推送非当前本地分支（`origin` 指向本地裸仓库）；
   - 合并冲突面板打开（真实 `git merge` 冲突，读取两个冲突文件）；
-  - AI 设置与合并分析设置面板打开；
+  - AI 设置、合并分析设置与代码评审设置面板打开；
   - 未跟踪文件、状态。
 - 可视化验证：通过 `--remote-debugging-port` + CDP 截图检查真实渲染，见 `docs/screenshots/`。
 
