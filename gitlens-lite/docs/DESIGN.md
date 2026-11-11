@@ -211,6 +211,8 @@ activate()
 
 提交的子文件节点只设置 `resourceUri`，让 VS Code 使用文件图标主题渲染 C#/CSV 等类型图标；`label` 为文件名，`description` 为 `+/−` 统计与相对目录。TreeView 的描述文本不支持分段着色，完整状态放在 tooltip 中。
 
+文件历史/行历史把目标文件相对路径通过 `commitItems(..., { highlightPath })` 传入 `commitFileItem`：当文件 `path` 或重命名前的 `oldPath` 与目标一致时，`label` 改为带整名 `highlights` 的 `TreeItemLabel`，`resourceUri` 追加 `gitlens-lite-history-target` query，由 `HistoryTargetDecorationProvider` 返回 `gitlensLite.historyTargetForeground` 颜色与 `●` 角标。装饰按 query 限定，不会影响资源管理器等其他视图。TreeView 不提供字重控制，因此用颜色 + 高亮 + 角标代替粗体。
+
 多仓库时通过 `repositoriesOrBuild()` 统一生成仓库根节点；单仓库直接展示内容，减少层级。
 
 分支节点展开后的提交节点（以及提交视图中的提交节点）共用 `gitlens-lite.commit` 上下文，右键菜单提供“创建新分支…”，以该提交 SHA 为起点。

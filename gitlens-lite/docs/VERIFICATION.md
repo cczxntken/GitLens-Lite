@@ -1,7 +1,7 @@
 # 验证记录
 
 - 验证时间：2026-11-10
-- 版本：1.16.0（分支详情提交列表改为提交图列表）
+- 版本：1.17.0（文件/行历史高亮当前文件）
 - 环境：macOS、Visual Studio Code 1.144.0、Node 25.2.1、Git 2.52.0
 - 扩展宿主：`/Applications/Visual Studio Code.app/Contents/MacOS/Code`
 
@@ -11,9 +11,9 @@
 $ npm run compile
 > npm run check-types && node esbuild.mjs
 > tsc -p tsconfig.json --noEmit
-  dist/extension.js      369.2kb
-  dist/extension.js.map  667.3kb
-⚡ Done in ~13ms
+  dist/extension.js      370.7kb
+  dist/extension.js.map  671.0kb
+⚡ Done in ~11ms
 ```
 
 - `tsc` 严格模式零 error；无未处理警告。
@@ -125,7 +125,7 @@ Exit code: 0
 
 测试启动注意：本机环境带有 `ELECTRON_RUN_AS_NODE=1`，会导致 VS Code 以 Node 模式启动并把工作区当作脚本执行；测试脚本启动前显式删除该环境变量。VS Code 可执行文件路径可通过 `VSCODE_EXECUTABLE` 覆盖。
 
-本次 1.16.0 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 合并、创建分支与 AI 代码评审设置命令已注册，`MergeConflictsController`、`BranchDetailsController`、`CommitDetailsController` 在扩展激活时完成依赖注入。
+本次 1.17.0 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 合并、创建分支与 AI 代码评审设置命令已注册，`MergeConflictsController`、`BranchDetailsController`、`CommitDetailsController` 在扩展激活时完成依赖注入。
 
 ## 4. 可视化验证
 
@@ -151,6 +151,7 @@ Exit code: 0
 - `docs/screenshots/follow-up-question.png`：合并分析结论下方的“继续提问”区域，展示已发送问题、流式回答与输入框；代码评审区块使用同一套问答组件。
 - `docs/screenshots/commit-follow-up.png`：提交详情的评审结论下方“继续提问”区域，展示已发送问题、流式回答与输入框。
 - `docs/screenshots/commit-list.png`：分支详情的提交记录列表，展示提交图车道（含合并分叉与汇入曲线）、内联引用标签、作者、短哈希与相对时间列。
+- `docs/screenshots/history-target.png`：文件历史展开提交后的文件列表，当前文件 `a.txt` 使用强调色、整名高亮与右侧圆点标记。
 
 AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协议渲染，`media/mergeConflicts.js` 已通过 Node 语法检查，集成测试确认面板可打开。
 
@@ -171,6 +172,7 @@ AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协�
 - AI 设置面板 Tab 可切换到“代码评审”，显示评审模型、密钥状态、独立思考程度（默认 High）与“评审规则/自定义提示词”两个文本域。
 - 通过 CDP 配置本地 mock OpenAI 兼容服务（`http://127.0.0.1:18999/v1`、`mock-review-model`、`mock-key`），保存通用设置与代码评审设置后关闭设置面板；可视化流程先把当前分支切到 `review`，再打开目标分支 `main` 的详情。点击“AI 评审分支差异”后，请求按“当前分支 → 目标分支”方向携带 1 个变更文件与 1 个提交（user 提示词为 `Target branch (selected, merge destination): main` 与 `Source branch (current branch to merge into target): review`），SSE 流式返回思考内容与报告；面板文案为“评审当前分支 review 相对目标分支 main 的差异代码”，结论徽标显示“需修改”，5 个执行步骤全部完成，`#review-reasoning` 显示“先确认差异文件与提交范围。”，报告包含“## 变更概览”与按严重程度列出的 `review.txt` 问题。
 - 通过 CDP 在合并分析、分支代码评审与提交评审结论下方输入问题并点击“提问”：三个区块各自维护问答历史，回答按 Markdown 流式渲染，输入框在回答期间禁用、完成后恢复；追问请求的 user 内容包含 `=== Repository facts ===`、`=== Review output ===`、`=== Previous follow-up questions ===` 与 `=== Question ===`，system 为原评审 system 追加 `Follow-up questions` 约定。
+- 文件历史展开 `second commit` 后，当前文件 `a.txt` 的标签显示为蓝色强调色 + 整名高亮背景 + 右侧蓝色圆点；同提交的 `BallPoolPVPNetMgr.cs` 保持默认样式；行历史复用同一逻辑。
 - 分支详情提交列表在真实仓库上渲染 33 行提交图：线性段为单车道竖线+节点；`merge feature` 行从主车道分叉出紫色第二车道，`feature commit` 位于第二车道，`second commit` 处两条车道汇入同一节点；引用标签（`HEAD`、`main`、`origin/main`、`feature`、`v1.0`）内联显示，作者/短哈希/相对时间成列右对齐。
 - 三处“模型思考过程”窗口在流式输出时自动跟随最新内容：CDP 读取合并分析、分支评审与提交评审的滚动状态均为 `scrollTop=440 / scrollHeight=660 / clientHeight=220`（正好贴底），完成后的区块重渲染仍保持底部；用户上滚时暂停跟随并在重渲染后恢复原位置。
 - 通过 CDP 配置本地 mock OpenAI 兼容服务（`http://127.0.0.1:18999/v1`、`mock-commit-review`、`mock-key`），在提交详情顶部点击“AI 评审”：请求使用代码评审设置（`model=mock-commit-review`、`stream=true`），system 提示词为单次提交评审，user 包含根提交基线、2 个变更文件与完整 diff；面板结论徽标显示“需修改”，5 个执行步骤全部完成，模型思考过程与 Markdown 报告正常渲染，同一套评审设置被分支评审与提交评审复用。
@@ -200,10 +202,10 @@ AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协�
 
 ```text
 $ npm run package
-DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.16.0.vsix (41 files, 2.63 MB)
+DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.17.0.vsix (42 files, 2.78 MB)
 ```
 
-- 打包结果：41 个文件，约 2.63 MB（版本 1.16.0）。
+- 打包结果：42 个文件，约 2.78 MB（版本 1.17.0）。
 - 打包内容：`dist/extension.js`、`media/*`（含 `markdown.js` / `markdown.css` / `review.css`）、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。

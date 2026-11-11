@@ -35,7 +35,12 @@ export class FileHistoryViewProvider extends BaseViewProvider {
       return [messageItem('该文件还没有提交历史', 'history')];
     }
 
-    const items = await commitItems(repository, commits.slice(0, this._limit));
+    const targetPath = repository.relativePath(fsPath);
+    const items = await commitItems(
+      repository,
+      commits.slice(0, this._limit),
+      targetPath ? { highlightPath: targetPath } : undefined,
+    );
     if (commits.length > this._limit) {
       items.push(loadMoreItem(Commands.loadMoreFileHistory));
     }

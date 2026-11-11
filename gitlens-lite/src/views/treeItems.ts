@@ -20,6 +20,12 @@ import type {
 import type { GitRepository } from '../services/gitService';
 import { AvatarService, avatarKey } from '../services/avatarService';
 import { createNode, type GitViewNode } from './base';
+import { HistoryTargetQuery } from './historyDecoration';
+
+export interface CommitItemsOptions {
+  /** 文件/行历史的目标文件相对路径；匹配时强调该文件行。 */
+  highlightPath?: string;
+}
 
 function commitTooltip(commit: GitCommit, root: string): MarkdownString {
   const markdown = new MarkdownString(undefined, true);
@@ -38,7 +44,12 @@ function commitTooltip(commit: GitCommit, root: string): MarkdownString {
   return markdown;
 }
 
-export function commitItem(repository: GitRepository, commit: GitCommit, avatar?: Uri): GitViewNode {
+export function commitItem(
+  repository: GitRepository,
+  commit: GitCommit,
+  avatar?: Uri,
+  options?: CommitItemsOptions,
+): GitViewNode {
   const item = new TreeItem(truncateText(commit.subject, 90), TreeItemCollapsibleState.Collapsed);
   item.id = `${repository.root}:commit:${commit.sha}`;
   item.description = `${commit.author} · ${formatRelativeDate(commit.authorDate, 'zh-cn')}`;
@@ -57,7 +68,7 @@ export function commitItem(repository: GitRepository, commit: GitCommit, avatar?
     async () => {
       const details = await repository.getCommitDetails(commit.sha);
       if (details == null) return [];
-      return details.files.map(file => commitFileItem(repository, commit.sha, file));
+      return details.files.map(file => commitFileItem(repository, commit.sha, file, options));
     },
     {
       root: repository.root,
@@ -70,25 +81,47 @@ export function commitItem(repository: GitRepository, commit: GitCommit, avatar?
   );
 }
 
-export async function commitItems(repository: GitRepository, commits: readonly GitCommit[]): Promise<GitViewNode[]> {
+export async function commitItems(
+  repository: GitRepository,
+  commits: readonly GitCommit[],
+  options?: CommitItemsOptions,
+): Promise<GitViewNode[]> {
   const avatars = await AvatarService.resolveAvatars(commits);
-  return commits.map(commit => commitItem(repository, commit, avatars.get(avatarKey(commit))));
+  return commits.map(commit => commitItem(repository, commit, avatars.get(avatarKey(commit)), options));
 }
 
-export function commitFileItem(repository: GitRepository, sha: string, file: GitCommitFile): GitViewNode {
+export function commitFileItem(
+  repository: GitRepository,
+  sha: string,
+  file: GitCommitFile,
+  options?: CommitItemsOptions,
+): GitViewNode {
   const slash = file.path.lastIndexOf('/');
   const base = slash === -1 ? file.path : file.path.slice(slash + 1);
   const directory = slash === -1 ? '' : file.path.slice(0, slash + 1);
   const stats = file.binary ? '二进制' : `+${file.additions} −${file.deletions}`;
   const status = statusLabels[file.status] ?? '已更改';
 
+  const highlightPath = options?.highlightPath;
+  const highlighted =
+    highlightPath != null && (file.path === highlightPath || file.oldPath === highlightPath);
+
   const item = new TreeItem(base, TreeItemCollapsibleState.None);
   item.id = `${repository.root}:file:${sha}:${file.path}`;
   // TreeView 的描述从左侧开始截断；统计放在前面，窄侧边栏下也不会被路径挤掉。
   item.description = directory ? `${stats}  ${directory}` : stats;
-  item.tooltip = `${status}\n${file.path}\n${stats}${file.oldPath ? `\n重命名自: ${file.oldPath}` : ''}`;
+  item.tooltip = highlighted
+    ? `当前文件\n${status}\n${file.path}\n${stats}${file.oldPath ? `\n重命名自: ${file.oldPath}` : ''}`
+    : `${status}\n${file.path}\n${stats}${file.oldPath ? `\n重命名自: ${file.oldPath}` : ''}`;
   // 仅设置 resourceUri，让 VS Code 使用文件图标主题显示 C#/CSV 等文件类型图标。
-  item.resourceUri = Uri.joinPath(Uri.file(repository.root), ...file.path.split('/').filter(Boolean));
+  const resource = Uri.joinPath(Uri.file(repository.root), ...file.path.split('/').filter(Boolean));
+  // TreeView 不支持字重，当前文件通过强调色 + 标签高亮 + 角标突出显示。
+  if (highlighted) {
+    item.label = { label: base, highlights: [[0, base.length]] };
+    item.resourceUri = resource.with({ query: HistoryTargetQuery });
+  } else {
+    item.resourceUri = resource;
+  }
   item.contextValue = ViewItemContext.commitFile;
   item.command = {
     command: Commands.openCommitFile,

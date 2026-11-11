@@ -25,6 +25,7 @@ import { AiFollowUpService } from './services/aiFollowUp';
 import { AiMergeService } from './services/aiMerge';
 import { ViewsController } from './views';
 import { HistoryTarget } from './views/historyTarget';
+import { HistoryTargetDecorationProvider } from './views/historyDecoration';
 import { CommitDetailsController } from './webviews/commitDetailsPanel';
 import { BranchDetailsController } from './webviews/branchDetailsPanel';
 import { MergeConflictsController } from './webviews/mergeConflictsPanel';
@@ -72,6 +73,7 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
   await GitService.initialize();
 
   const views = new ViewsController();
+  const historyDecoration = new HistoryTargetDecorationProvider();
   const aiSettings = new AiSettingsService(context);
   const ai = new AiCommitMessageService();
   const aiAnalysis = new AiMergeAnalysisService();
@@ -135,6 +137,7 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
 
   disposables = [
     views,
+    historyDecoration,
     commitDetails,
     branchDetails,
     conflicts,
