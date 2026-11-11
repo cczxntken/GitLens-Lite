@@ -35,6 +35,8 @@
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="3.5" r="1.7"/><circle cx="4.5" cy="12.5" r="1.7"/><circle cx="11.5" cy="6" r="1.7"/><path d="M4.5 5.2v5.6M6.2 5.7c1.7 0 3.6-.2 4.1-2.1"/></svg>',
     review:
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.5 2.5h9v11h-9v-11Z"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg>',
+    send:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 8 13.5 3 9.5 13 7.8 9.2 2.5 8Z"/><path d="m7.8 9.2 2.4-2.4"/></svg>',
   };
 
   function escapeHtml(value) {
@@ -153,6 +155,20 @@
     return rows;
   }
 
+  function isNearBottom(element, threshold = 32) {
+    if (element == null) return true;
+    return element.scrollHeight - element.scrollTop - element.clientHeight <= threshold;
+  }
+
+  function stickToBottom(element, stick) {
+    if (stick && element != null) element.scrollTop = element.scrollHeight;
+  }
+
+  function restoreReasoningScroll(element, stick, previousTop) {
+    if (element == null) return;
+    element.scrollTop = stick ? element.scrollHeight : previousTop;
+  }
+
   function reviewVerdictMeta(verdict) {
     const map = {
       pass: { label: '通过', className: 'safe' },
@@ -194,6 +210,68 @@
       return { base: `第一父提交 ${parents[0].slice(0, 7)}`, note: ' · 合并提交按第一父提交评审' };
     }
     return { base: `父提交 ${parents[0].slice(0, 7)}`, note: '' };
+  }
+
+  function qaBadge(turn) {
+    if (turn.status === 'error') return '<span class="qa-badge error">失败</span>';
+    if (turn.status === 'cancelled') return '<span class="qa-badge muted">已取消</span>';
+    return '';
+  }
+
+  function qaTurnHtml(turn) {
+    const running = turn.status === 'running';
+    const answerHtml = turn.answer
+      ? markdownHtml(turn.answer)
+      : running
+        ? '<span class="qa-waiting">正在回答…</span>'
+        : '';
+    return `<div class="qa-turn" data-turn="${escapeHtml(turn.id)}">
+      <div class="qa-question"><span class="qa-mark">问</span><div class="qa-question-text">${escapeHtml(turn.question)}</div>${qaBadge(turn)}</div>
+      <div class="qa-answer gl-markdown">${answerHtml}</div>
+      ${turn.error ? `<div class="qa-error">${escapeHtml(turn.error)}</div>` : ''}
+    </div>`;
+  }
+
+  function qaTurnsHtml(qa) {
+    if (!qa || qa.length === 0) {
+      return '<div class="qa-empty">基于本次结论继续提问，例如“这处改动会影响哪些调用方？”。</div>';
+    }
+    return qa.map(qaTurnHtml).join('');
+  }
+
+  function qaBlockHtml(scope, qa) {
+    const turns = qa || [];
+    const running = turns.some(turn => turn.status === 'running');
+    return `<div class="review-qa" data-qa="${escapeHtml(scope)}">
+      <div class="qa-head"><span class="qa-title">继续提问</span><span class="qa-hint">基于本次结论追问，Enter 发送</span></div>
+      <div class="qa-turns" id="${escapeHtml(scope)}-qa-turns">${qaTurnsHtml(turns)}</div>
+      <div class="qa-input-row">
+        <input id="${escapeHtml(scope)}-question" class="qa-input" type="text" maxlength="2000" placeholder="根据结论提问…"${running ? ' disabled' : ''} />
+        ${
+          running
+            ? `<button class="gl-btn danger" data-action="cancelQuestion" data-scope="${escapeHtml(scope)}">停止回答</button>`
+            : `<button class="gl-btn primary" data-action="askQuestion" data-scope="${escapeHtml(scope)}">${icon('send')}提问</button>`
+        }
+      </div>
+    </div>`;
+  }
+
+  function updateQa(scope, qa) {
+    if (payload == null) return;
+    if (scope === 'commitReview' && payload.codeReview != null) payload.codeReview.qa = qa;
+    const block = document.querySelector(`[data-qa="${scope}"]`);
+    if (block == null) return;
+    block.outerHTML = qaBlockHtml(scope, qa);
+  }
+
+  function appendQaText(scope, turnId, text) {
+    if (!text || payload == null || scope !== 'commitReview' || payload.codeReview == null) return;
+    const turn = payload.codeReview.qa?.find(item => item.id === turnId);
+    if (turn == null) return;
+    turn.answer = (turn.answer || '') + text;
+    const element = document.querySelector(`.qa-turn[data-turn="${turnId}"] .qa-answer`);
+    if (element == null) return;
+    scheduleMarkdownRender(element, turn.answer);
   }
 
   function reviewHtml(data, openOverride) {
@@ -245,6 +323,7 @@
           <div class="analysis-result-head">评审报告</div>
           <div id="review-result" class="analysis-result gl-markdown"${review.output ? '' : ' data-placeholder="true"'}>${outputHtml}</div>
           ${review.error ? `<div class="analysis-error">${escapeHtml(review.error)}</div>` : ''}
+          ${status === 'done' && review.output ? qaBlockHtml('commitReview', review.qa || []) : ''}
         </div>
       </details>
     </section>`;
@@ -261,11 +340,15 @@
       return;
     }
     const details = section.querySelector('details.analysis-output');
+    const reasoning = section.querySelector('#review-reasoning');
+    const stick = isNearBottom(reasoning);
+    const previousTop = reasoning?.scrollTop ?? 0;
     let open = details?.open;
     if (previousStatus === 'idle' && review.status === 'running') {
       open = true;
     }
     section.outerHTML = reviewHtml(payload, open);
+    restoreReasoningScroll(document.getElementById('review-reasoning'), stick, previousTop);
   }
 
   function appendReviewText(text) {
@@ -285,9 +368,11 @@
     payload.codeReview.reasoning = (payload.codeReview.reasoning || '') + text;
     const element = document.getElementById('review-reasoning');
     if (element == null) return;
+    const stick = isNearBottom(element);
     element.textContent += text;
     const box = document.getElementById('review-reasoning-box');
     if (box != null) box.removeAttribute('hidden');
+    stickToBottom(element, stick);
   }
 
   function render(data) {
@@ -412,6 +497,19 @@
     }, 1200);
   }
 
+  function sendQuestion(scope) {
+    if (!scope) return;
+    const input = document.getElementById(`${scope}-question`);
+    if (!(input instanceof HTMLInputElement)) return;
+    const question = input.value.trim();
+    if (!question) {
+      input.focus();
+      return;
+    }
+    input.value = '';
+    vscode.postMessage({ type: 'action', action: 'askQuestion', scope, question });
+  }
+
   app.addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null;
     if (target == null) return;
@@ -419,6 +517,14 @@
     const actionElement = target.closest('[data-action]');
     if (actionElement != null) {
       const action = actionElement.getAttribute('data-action');
+      if (action === 'askQuestion') {
+        sendQuestion(actionElement.getAttribute('data-scope'));
+        return;
+      }
+      if (action === 'cancelQuestion') {
+        vscode.postMessage({ type: 'action', action: 'cancelQuestion', scope: actionElement.getAttribute('data-scope') });
+        return;
+      }
       if (action === 'copySha') flash(actionElement);
       if (action != null) vscode.postMessage({ type: 'action', action });
       return;
@@ -437,6 +543,14 @@
   });
 
   app.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.classList.contains('qa-input')) {
+        event.preventDefault();
+        sendQuestion(target.id.replace(/-question$/, ''));
+        return;
+      }
+    }
     if (event.key !== 'Enter' && event.key !== ' ') return;
     const file = event.target instanceof Element ? event.target.closest('[data-file]') : null;
     if (file == null) return;
@@ -466,6 +580,10 @@
       appendReviewText(message.text);
     } else if (message.type === 'commitReviewReasoningChunk') {
       appendReviewReasoningText(message.text);
+    } else if (message.type === 'qaState') {
+      updateQa(message.scope, message.qa);
+    } else if (message.type === 'qaChunk') {
+      appendQaText(message.scope, message.turnId, message.text);
     } else if (message.type === 'error') {
       renderError(message.message);
     } else if (message.type === 'ping') {

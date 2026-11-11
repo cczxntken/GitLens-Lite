@@ -20,7 +20,7 @@ export function buildMergeReviewPrompt(
 ): { system: string; user: string } {
   const system = [
     'You are a senior software engineer and Git merge reviewer.',
-    'Assess whether merging the source branch into the target branch is safe and practical.',
+    'Assess whether merging the current branch (source) into the selected target branch is safe and practical.',
     'Use only the repository facts provided. Do not invent files, commits, or behavior.',
     `Respond in ${languageName(settings.language)}.`,
     reasoningInstruction(reasoningEffort),
@@ -41,8 +41,8 @@ export function buildMergeReviewPrompt(
     : context.sourceDiff;
 
   const user = [
-    `Target branch: ${context.targetBranch}`,
-    `Source branch: ${context.sourceBranch}`,
+    `Target branch (selected, merge destination): ${context.targetBranch}`,
+    `Source branch (current branch to merge into target): ${context.sourceBranch}`,
     `Merge base: ${context.mergeBase ?? '(none / unrelated histories)'}`,
     `Source commits not in target (ahead): ${context.ahead}`,
     `Target commits not in source (behind): ${context.behind}`,

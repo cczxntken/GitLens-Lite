@@ -8,16 +8,19 @@ import {
   type Disposable,
   type WebviewPanel,
 } from 'vscode';
-import { parseCodeReviewVerdict } from '../ai/codeReview';
-import { parseMergeVerdict } from '../ai/mergeAnalysis';
+import { buildCodeReviewPrompt, parseCodeReviewVerdict } from '../ai/codeReview';
+import { buildMergeReviewPrompt, parseMergeVerdict } from '../ai/mergeAnalysis';
 import { Config } from '../config';
 import { Commands } from '../constants';
+import type { GitCodeReviewContext, GitMergeAnalysisContext } from '../git/models';
 import { Logger } from '../log';
 import type { AiCodeReviewService } from '../services/aiCodeReview';
+import type { AiFollowUpService } from '../services/aiFollowUp';
 import type { AiMergeAnalysisService } from '../services/aiMergeAnalysis';
 import type { AiSettingsService } from '../services/aiSettings';
 import { GitService } from '../services/gitService';
 import { createBranchDetailsPayload, type CodeReviewPayload, type MergeAnalysisPayload } from './data';
+import { FollowUpRunner } from './followUp';
 import { getBranchWebviewHtml, getMediaRoot } from './html';
 
 interface WebviewMessage {
@@ -25,6 +28,8 @@ interface WebviewMessage {
   action?: string;
   sha?: string;
   url?: string;
+  scope?: string;
+  question?: string;
 }
 
 const InitialCommitLimit = 40;
@@ -50,12 +55,16 @@ export class BranchDetailsController implements Disposable {
   private _analysisTarget: string | undefined;
   private _analysisAbort: CancellationTokenSource | undefined;
   private _analysisGeneration = 0;
+  private _analysisContext: GitMergeAnalysisContext | undefined;
   private _codeReview: CodeReviewPayload | undefined;
   private _codeReviewBranch: string | undefined;
   private _codeReviewSha: string | undefined;
   private _codeReviewTarget: string | undefined;
   private _codeReviewAbort: CancellationTokenSource | undefined;
   private _codeReviewGeneration = 0;
+  private _codeReviewContext: GitCodeReviewContext | undefined;
+  private readonly _analysisFollowUp: FollowUpRunner;
+  private readonly _codeReviewFollowUp: FollowUpRunner;
   private readonly _changeListener: Disposable;
 
   constructor(
@@ -63,7 +72,10 @@ export class BranchDetailsController implements Disposable {
     private readonly _aiSettings: AiSettingsService,
     private readonly _aiAnalysis: AiMergeAnalysisService,
     private readonly _aiCodeReview: AiCodeReviewService,
+    aiFollowUp: AiFollowUpService,
   ) {
+    this._analysisFollowUp = new FollowUpRunner(aiFollowUp, message => this._postQaMessage(message));
+    this._codeReviewFollowUp = new FollowUpRunner(aiFollowUp, message => this._postQaMessage(message));
     this._changeListener = GitService.onDidChange(() => {
       if (this._panel?.visible && this._ready) {
         void this._send();
@@ -219,6 +231,12 @@ export class BranchDetailsController implements Disposable {
         break;
       case 'cancelReview':
         this._cancelCodeReview(true);
+        break;
+      case 'askQuestion':
+        await this._askQuestion(message.scope, message.question);
+        break;
+      case 'cancelQuestion':
+        this._cancelQuestion(message.scope);
         break;
       case 'openCodeReviewSettings':
         await commands.executeCommand(Commands.openAiCodeReviewSettings);
@@ -408,6 +426,7 @@ export class BranchDetailsController implements Disposable {
     this._analysisBranch = this._fullName;
     this._analysisSha = this._sha;
     this._analysisTarget = current;
+    this._analysisContext = undefined;
     this._analysis = {
       status: 'running',
       steps: [
@@ -423,13 +442,16 @@ export class BranchDetailsController implements Disposable {
       providerLabel: config.definition.label,
       model: config.model,
       startedAt: Date.now(),
+      qa: [],
     };
     this._postAnalysis();
 
     try {
-      const context = await repository.getMergeAnalysisContext(this._name, current);
+      // 合并分析方向与代码评审一致：当前分支（准备合并）→ 选中分支（目标）。
+      const context = await repository.getMergeAnalysisContext(current, this._name);
       if (generation !== this._analysisGeneration) return;
       if (context == null) throw new Error('无法收集合并分析上下文');
+      this._analysisContext = context;
 
       this._setStep('collect', 'done', context.mergeBase ? `合并基线 ${context.mergeBase.slice(0, 7)}` : '无共同祖先');
       this._setStep(
@@ -444,7 +466,7 @@ export class BranchDetailsController implements Disposable {
       this._setStep(
         'context',
         'done',
-        `领先 ${context.ahead} · 落后 ${context.behind} · ${context.sourceCommits.length} 个源提交 · ${context.workingTreeChanges} 个工作区更改`,
+        `当前分支领先 ${context.ahead} · 目标分支领先 ${context.behind} · 当前分支提交 ${context.sourceCommits.length} 条 · 工作区 ${context.workingTreeChanges} 个更改`,
       );
       this._setStep('model', 'running');
       this._postAnalysis();
@@ -511,13 +533,16 @@ export class BranchDetailsController implements Disposable {
 
   private _clearAnalysis(): void {
     this._cancelAnalysis(false);
+    this._analysisFollowUp.cancel('analysis', this._analysis?.qa, false);
     this._analysis = undefined;
+    this._analysisContext = undefined;
     this._analysisBranch = undefined;
     this._analysisSha = undefined;
     this._analysisTarget = undefined;
   }
 
   private _cancelAnalysis(updateState: boolean): void {
+    this._analysisFollowUp.cancel('analysis', this._analysis?.qa, false);
     this._analysisGeneration += 1;
     this._analysisAbort?.cancel();
     this._analysisAbort?.dispose();
@@ -598,6 +623,7 @@ export class BranchDetailsController implements Disposable {
     this._codeReviewBranch = this._fullName;
     this._codeReviewSha = this._sha;
     this._codeReviewTarget = current;
+    this._codeReviewContext = undefined;
     this._codeReview = {
       status: 'running',
       steps: [
@@ -612,6 +638,7 @@ export class BranchDetailsController implements Disposable {
       providerLabel: config.definition.label,
       model: config.model,
       startedAt: Date.now(),
+      qa: [],
     };
     this._postCodeReview();
 
@@ -619,6 +646,7 @@ export class BranchDetailsController implements Disposable {
       const context = await repository.getCodeReviewContext(current, this._name);
       if (generation !== this._codeReviewGeneration || this._codeReview == null) return;
       if (context == null) throw new Error('无法收集代码评审上下文');
+      this._codeReviewContext = context;
 
       this._codeReview.fileCount = context.files.length;
       this._codeReview.commitCount = context.commits.length;
@@ -696,13 +724,16 @@ export class BranchDetailsController implements Disposable {
 
   private _clearCodeReview(): void {
     this._cancelCodeReview(false);
+    this._codeReviewFollowUp.cancel('codeReview', this._codeReview?.qa, false);
     this._codeReview = undefined;
+    this._codeReviewContext = undefined;
     this._codeReviewBranch = undefined;
     this._codeReviewSha = undefined;
     this._codeReviewTarget = undefined;
   }
 
   private _cancelCodeReview(updateState: boolean): void {
+    this._codeReviewFollowUp.cancel('codeReview', this._codeReview?.qa, false);
     this._codeReviewGeneration += 1;
     this._codeReviewAbort?.cancel();
     this._codeReviewAbort?.dispose();
@@ -733,10 +764,107 @@ export class BranchDetailsController implements Disposable {
     }
   }
 
+  private async _askQuestion(scope: string | undefined, question: string | undefined): Promise<void> {
+    if (question == null || question.trim() === '') return;
+
+    if (scope === 'codeReview') {
+      const review = this._codeReview;
+      if (review == null || review.status !== 'done' || review.output.trim() === '') return;
+      if (this._codeReviewFollowUp.running) return;
+      const context = this._codeReviewContext;
+      if (context == null) return;
+
+      const settings = this._aiSettings.getCodeReviewSettings();
+      const config = this._aiSettings.getCodeReviewRuntimeConfig(settings);
+      if (config.error) {
+        await this._promptSettings('打开评审设置', config.error, Commands.openAiCodeReviewSettings);
+        return;
+      }
+      const apiKey = await this._aiSettings.getApiKey(settings.provider);
+      if (apiKey == null) {
+        await this._promptSettings(
+          '打开评审设置',
+          `尚未配置 ${config.definition.label} 的 API Key。`,
+          Commands.openAiCodeReviewSettings,
+        );
+        return;
+      }
+
+      await this._codeReviewFollowUp.ask({
+        scope: 'codeReview',
+        qa: review.qa ?? (review.qa = []),
+        basePrompt: buildCodeReviewPrompt(settings, settings.reasoningEffort, context),
+        settings,
+        config,
+        apiKey,
+        output: review.output,
+        question,
+      });
+      return;
+    }
+
+    if (scope !== 'analysis') return;
+    const analysis = this._analysis;
+    if (analysis == null || analysis.status !== 'done' || analysis.output.trim() === '') return;
+    if (this._analysisFollowUp.running) return;
+    const context = this._analysisContext;
+    if (context == null) return;
+
+    const settings = this._aiSettings.getReviewSettings();
+    const config = this._aiSettings.getReviewRuntimeConfig(settings);
+    if (config.error) {
+      await this._promptSettings('打开分析设置', config.error, Commands.openAiReviewSettings);
+      return;
+    }
+    const apiKey = await this._aiSettings.getApiKey(settings.provider);
+    if (apiKey == null) {
+      await this._promptSettings(
+        '打开分析设置',
+        `尚未配置 ${config.definition.label} 的 API Key。`,
+        Commands.openAiReviewSettings,
+      );
+      return;
+    }
+
+    await this._analysisFollowUp.ask({
+      scope: 'analysis',
+      qa: analysis.qa ?? (analysis.qa = []),
+      basePrompt: buildMergeReviewPrompt(settings, settings.reasoningEffort, context),
+      settings,
+      config,
+      apiKey,
+      output: analysis.output,
+      question,
+    });
+  }
+
+  private _cancelQuestion(scope: string | undefined): void {
+    if (scope === 'codeReview') {
+      this._codeReviewFollowUp.cancel('codeReview', this._codeReview?.qa, true);
+      return;
+    }
+    if (scope === 'analysis') {
+      this._analysisFollowUp.cancel('analysis', this._analysis?.qa, true);
+    }
+  }
+
+  private async _promptSettings(button: string, message: string, command: string): Promise<void> {
+    const action = await window.showWarningMessage(`GitLens Lite: ${message}`, button);
+    if (action === button) await commands.executeCommand(command);
+  }
+
+  private _postQaMessage(message: unknown): void {
+    if (this._panel != null && this._ready) {
+      void this._panel.webview.postMessage(message);
+    }
+  }
+
   dispose(): void {
     this._disposed = true;
     this._cancelAnalysis(false);
     this._cancelCodeReview(false);
+    this._analysisFollowUp.dispose();
+    this._codeReviewFollowUp.dispose();
     this._changeListener.dispose();
     this._panel?.dispose();
     this._panel = undefined;

@@ -53,6 +53,8 @@
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2.2 9.3 6.7 13.8 8 9.3 9.3 8 13.8 6.7 9.3 2.2 8 6.7 6.7 8 2.2Z"/></svg>',
     review:
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.5 2.5h9v11h-9v-11Z"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg>',
+    send:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 8 13.5 3 9.5 13 7.8 9.2 2.5 8Z"/><path d="m7.8 9.2 2.4-2.4"/></svg>',
   };
 
   function escapeHtml(value) {
@@ -108,6 +110,20 @@
       if (markdown != null) markdown.renderInto(element, state.text, { streaming: true });
       else element.innerHTML = markdownHtml(state.text);
     }, wait);
+  }
+
+  function isNearBottom(element, threshold = 32) {
+    if (element == null) return true;
+    return element.scrollHeight - element.scrollTop - element.clientHeight <= threshold;
+  }
+
+  function stickToBottom(element, stick) {
+    if (stick && element != null) element.scrollTop = element.scrollHeight;
+  }
+
+  function restoreReasoningScroll(element, stick, previousTop) {
+    if (element == null) return;
+    element.scrollTop = stick ? element.scrollHeight : previousTop;
   }
 
   function avatarHtml(avatar, initials, size) {
@@ -189,6 +205,71 @@
     </div>`;
   }
 
+  function qaBadge(turn) {
+    if (turn.status === 'error') return '<span class="qa-badge error">失败</span>';
+    if (turn.status === 'cancelled') return '<span class="qa-badge muted">已取消</span>';
+    return '';
+  }
+
+  function qaTurnHtml(turn) {
+    const running = turn.status === 'running';
+    const answerHtml = turn.answer
+      ? markdownHtml(turn.answer)
+      : running
+        ? '<span class="qa-waiting">正在回答…</span>'
+        : '';
+    return `<div class="qa-turn" data-turn="${escapeHtml(turn.id)}">
+      <div class="qa-question"><span class="qa-mark">问</span><div class="qa-question-text">${escapeHtml(turn.question)}</div>${qaBadge(turn)}</div>
+      <div class="qa-answer gl-markdown">${answerHtml}</div>
+      ${turn.error ? `<div class="qa-error">${escapeHtml(turn.error)}</div>` : ''}
+    </div>`;
+  }
+
+  function qaTurnsHtml(qa) {
+    if (!qa || qa.length === 0) {
+      return '<div class="qa-empty">基于本次结论继续提问，例如“这个风险会影响哪些调用方？”。</div>';
+    }
+    return qa.map(qaTurnHtml).join('');
+  }
+
+  function qaBlockHtml(scope, qa) {
+    const turns = qa || [];
+    const running = turns.some(turn => turn.status === 'running');
+    return `<div class="review-qa" data-qa="${escapeHtml(scope)}">
+      <div class="qa-head"><span class="qa-title">继续提问</span><span class="qa-hint">基于本次结论追问，Enter 发送</span></div>
+      <div class="qa-turns" id="${escapeHtml(scope)}-qa-turns">${qaTurnsHtml(turns)}</div>
+      <div class="qa-input-row">
+        <input id="${escapeHtml(scope)}-question" class="qa-input" type="text" maxlength="2000" placeholder="根据结论提问…"${running ? ' disabled' : ''} />
+        ${
+          running
+            ? `<button class="gl-btn danger" data-action="cancelQuestion" data-scope="${escapeHtml(scope)}">停止回答</button>`
+            : `<button class="gl-btn primary" data-action="askQuestion" data-scope="${escapeHtml(scope)}">${icon('send')}提问</button>`
+        }
+      </div>
+    </div>`;
+  }
+
+  function updateQa(scope, qa) {
+    if (payload == null) return;
+    if (scope === 'analysis' && payload.analysis != null) payload.analysis.qa = qa;
+    if (scope === 'codeReview' && payload.codeReview != null) payload.codeReview.qa = qa;
+    const block = document.querySelector(`[data-qa="${scope}"]`);
+    if (block == null) return;
+    block.outerHTML = qaBlockHtml(scope, qa);
+  }
+
+  function appendQaText(scope, turnId, text) {
+    if (!text || payload == null) return;
+    const target = scope === 'analysis' ? payload.analysis : scope === 'codeReview' ? payload.codeReview : null;
+    if (target == null || target.qa == null) return;
+    const turn = target.qa.find(item => item.id === turnId);
+    if (turn == null) return;
+    turn.answer = (turn.answer || '') + text;
+    const element = document.querySelector(`.qa-turn[data-turn="${turnId}"] .qa-answer`);
+    if (element == null) return;
+    scheduleMarkdownRender(element, turn.answer);
+  }
+
   function analysisHtml(data, openOverride) {
     if (data.isCurrent || !data.current.exists) return '';
     const analysis = data.analysis || { status: 'idle', steps: [], output: '', reasoning: '' };
@@ -201,14 +282,15 @@
     const outputHtml = analysis.output ? markdownHtml(analysis.output) : escapeHtml(output);
     const reasoning = analysis.reasoning || '';
     const open = openOverride != null ? openOverride : status !== 'idle';
-    const source = data.name;
-    const target = data.current.name || '当前分支';
+    // 合并分析方向与代码评审一致：当前分支（准备合并）→ 选中分支（目标）。
+    const source = data.current.name || '当前分支';
+    const target = data.name;
 
     return `<section class="merge-analysis">
       <div class="analysis-head">
         <div>
           <div class="analysis-title"><h2>AI 合并分析</h2>${analysisBadge(analysis)}</div>
-          <p class="analysis-sub">审核将 ${escapeHtml(source)} 合并到 ${escapeHtml(target)} 的可行性${analysis.model ? ` · ${escapeHtml(analysis.providerLabel || '')} / ${escapeHtml(analysis.model)}` : ''}</p>
+          <p class="analysis-sub">审核将当前分支 ${escapeHtml(source)} 合并到目标分支 ${escapeHtml(target)} 的可行性${analysis.model ? ` · ${escapeHtml(analysis.providerLabel || '')} / ${escapeHtml(analysis.model)}` : ''}</p>
         </div>
         <div class="analysis-actions">
           <button class="gl-btn" data-action="openReviewSettings">分析设置</button>
@@ -217,7 +299,6 @@
               ? '<button class="gl-btn danger" data-action="cancelAnalysis">取消分析</button>'
               : `<button class="gl-btn primary" data-action="analyzeMerge">${icon('sparkle')}${status === 'done' ? '重新分析' : 'AI 分析合并可行性'}</button>`
           }
-          <button class="gl-btn" data-action="aiMerge" title="使用 AI 执行合并并处理冲突">${icon('merge')}AI 合并</button>
         </div>
       </div>
       <details class="analysis-output"${open ? ' open' : ''}>
@@ -235,6 +316,7 @@
           <div class="analysis-result-head">最终输出</div>
           <div id="analysis-result" class="analysis-result gl-markdown"${analysis.output ? '' : ' data-placeholder="true"'}>${outputHtml}</div>
           ${analysis.error ? `<div class="analysis-error">${escapeHtml(analysis.error)}</div>` : ''}
+          ${status === 'done' && analysis.output ? qaBlockHtml('analysis', analysis.qa || []) : ''}
         </div>
       </details>
     </section>`;
@@ -248,11 +330,15 @@
     const section = document.querySelector('.merge-analysis');
     if (section == null) return;
     const details = section.querySelector('details.analysis-output');
+    const reasoning = section.querySelector('#analysis-reasoning');
+    const stick = isNearBottom(reasoning);
+    const previousTop = reasoning?.scrollTop ?? 0;
     let open = details?.open;
     if (previousStatus === 'idle' && analysis.status === 'running') {
       open = true;
     }
     section.outerHTML = analysisHtml(payload, open);
+    restoreReasoningScroll(document.getElementById('analysis-reasoning'), stick, previousTop);
   }
 
   function appendAnalysisText(text) {
@@ -274,9 +360,11 @@
     payload.analysis.reasoning = (payload.analysis.reasoning || '') + text;
     const element = document.getElementById('analysis-reasoning');
     if (element == null) return;
+    const stick = isNearBottom(element);
     element.textContent += text;
     const box = document.getElementById('analysis-reasoning-box');
     if (box != null) box.removeAttribute('hidden');
+    stickToBottom(element, stick);
   }
 
   function reviewVerdictMeta(verdict) {
@@ -357,6 +445,7 @@
           <div class="analysis-result-head">评审报告</div>
           <div id="review-result" class="analysis-result gl-markdown"${review.output ? '' : ' data-placeholder="true"'}>${outputHtml}</div>
           ${review.error ? `<div class="analysis-error">${escapeHtml(review.error)}</div>` : ''}
+          ${status === 'done' && review.output ? qaBlockHtml('codeReview', review.qa || []) : ''}
         </div>
       </details>
     </section>`;
@@ -370,11 +459,15 @@
     const section = document.querySelector('.code-review');
     if (section == null) return;
     const details = section.querySelector('details.analysis-output');
+    const reasoning = section.querySelector('#review-reasoning');
+    const stick = isNearBottom(reasoning);
+    const previousTop = reasoning?.scrollTop ?? 0;
     let open = details?.open;
     if (previousStatus === 'idle' && review.status === 'running') {
       open = true;
     }
     section.outerHTML = codeReviewHtml(payload, open);
+    restoreReasoningScroll(document.getElementById('review-reasoning'), stick, previousTop);
   }
 
   function appendReviewText(text) {
@@ -396,9 +489,11 @@
     payload.codeReview.reasoning = (payload.codeReview.reasoning || '') + text;
     const element = document.getElementById('review-reasoning');
     if (element == null) return;
+    const stick = isNearBottom(element);
     element.textContent += text;
     const box = document.getElementById('review-reasoning-box');
     if (box != null) box.removeAttribute('hidden');
+    stickToBottom(element, stick);
   }
 
   function summaryHtml(data) {
@@ -458,6 +553,7 @@
     }
     if (canCompare) {
       parts.push(`<button class="gl-btn" data-action="merge">${icon('merge')}合并到当前分支</button>`);
+      parts.push(`<button class="gl-btn" data-action="aiMerge" title="使用 AI 将 ${escapeHtml(data.name)} 合并到当前分支并处理冲突">${icon('sparkle')}AI 合并到当前分支</button>`);
       parts.push(`<button class="gl-btn" data-action="rebase">${icon('rebase')}变基当前分支</button>`);
       parts.push(`<button class="gl-btn danger" data-action="reset">${icon('reset')}重置当前分支…</button>`);
     }
@@ -604,6 +700,14 @@
     const actionElement = target.closest('[data-action]');
     if (actionElement != null) {
       const action = actionElement.getAttribute('data-action');
+      if (action === 'askQuestion') {
+        sendQuestion(actionElement.getAttribute('data-scope'));
+        return;
+      }
+      if (action === 'cancelQuestion') {
+        vscode.postMessage({ type: 'action', action: 'cancelQuestion', scope: actionElement.getAttribute('data-scope') });
+        return;
+      }
       if (action === 'copyName' || action === 'copySha') flash(actionElement);
       if (action != null) vscode.postMessage({ type: 'action', action });
       return;
@@ -615,7 +719,28 @@
     }
   });
 
+  function sendQuestion(scope) {
+    if (!scope) return;
+    const input = document.getElementById(`${scope}-question`);
+    if (!(input instanceof HTMLInputElement)) return;
+    const question = input.value.trim();
+    if (!question) {
+      input.focus();
+      return;
+    }
+    input.value = '';
+    vscode.postMessage({ type: 'action', action: 'askQuestion', scope, question });
+  }
+
   app.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.classList.contains('qa-input')) {
+        event.preventDefault();
+        sendQuestion(target.id.replace(/-question$/, ''));
+        return;
+      }
+    }
     if (event.key !== 'Enter' && event.key !== ' ') return;
     const row = event.target instanceof Element ? event.target.closest('[data-sha]') : null;
     if (row == null) return;
@@ -651,6 +776,10 @@
       appendReviewText(message.text);
     } else if (message.type === 'codeReviewReasoningChunk') {
       appendReviewReasoningText(message.text);
+    } else if (message.type === 'qaState') {
+      updateQa(message.scope, message.qa);
+    } else if (message.type === 'qaChunk') {
+      appendQaText(message.scope, message.turnId, message.text);
     } else if (message.type === 'error') {
       renderError(message.message);
     } else if (message.type === 'ping') {

@@ -44,6 +44,7 @@ gitlens-lite/
 │   │   ├── mergeAnalysis.ts      # 合并分析提示词与结论解析
 │   │   ├── mergeResolution.ts    # 冲突块解析、冲突合并/合并提交信息提示词与响应解析
 │   │   ├── codeReview.ts         # 分支/提交代码评审提示词与结论解析
+│   │   ├── followUp.ts           # 结论追问提示词（复用评审 system，携带结论与历史）
 │   │   └── errors.ts             # AI 调用错误类型
 │   ├── services/
 │   │   ├── gitCli.ts             # execFile 封装
@@ -56,12 +57,13 @@ gitlens-lite/
 │   │   ├── aiCommitMessage.ts    # 提交信息请求、响应清理、取消/超时
 │   │   ├── aiMergeAnalysis.ts    # 合并分析请求（复用 aiChat）
 │   │   ├── aiCodeReview.ts       # 分支差异/单次提交代码评审请求（复用 aiChat）
+│   │   ├── aiFollowUp.ts         # 结论追问流式请求（复用 aiChat）
 │   │   ├── aiMergeResolver.ts    # AI 冲突合并/合并提交信息非流式请求
 │   │   └── aiMerge.ts            # 冲突扫描、文本冲突写回、二进制与单侧冲突分类
 │   ├── views/                    # 9 个 TreeDataProvider
 │   └── webviews/                 # 提交详情、分支详情、合并冲突、AI 设置、消息协议
 ├── media/                        # Webview CSS/JS、图标
-├── test/unit/                    # 55 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
+├── test/unit/                    # 57 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
 ├── test/integration/             # @vscode/test-electron
 └── docs/                         # 调研、设计、验证、截图
 ```
@@ -273,11 +275,11 @@ activate()
 
 ### 7.5 合并可行性分析
 
-- 分支详情在非当前分支且存在当前分支时显示“AI 合并分析”区域，动作包括“分析设置”“AI 分析合并可行性”“取消分析”。
-- `GitRepository.getMergeAnalysisContext` 收集：
+- 分支详情在选中分支不是当前分支时显示“AI 合并分析”区域，动作包括“分析设置”“AI 分析合并可行性”“取消分析”；审核方向为**当前分支（准备合并）→ 选中分支（目标）**，与代码评审方向一致。AI 合并（选中分支 → 当前分支）入口位于分支操作区，未放在分析卡片内。
+- `GitRepository.getMergeAnalysisContext(current, selected)` 收集（`source = 当前分支`、`target = 选中分支`）：
   - merge-base、target...source 的领先/落后；
   - `git merge-tree --write-tree --name-only --no-messages` 的无侵入冲突预检；
-  - 源分支最多 30 条提交、源/目标 `diff --stat`、源分支 diff（提示词内限制 50,000 字符）、工作区更改数量。
+  - 当前分支最多 30 条提交、源/目标 `diff --stat`、当前分支 diff（提示词内限制 50,000 字符）、工作区更改数量。
 - 合并分析与代码评审共用 `streamAiChat`（`src/services/aiChat.ts`）请求 OpenAI 兼容 `/chat/completions` 的 SSE 流：
   - 解析 `delta.content` 与可选 `delta.reasoning_content`；非 `text/event-stream` 响应按普通 JSON 兼容；
   - 请求超时 180 秒，支持 CancellationToken 取消；错误类型统一为 `AiGenerationError`；
@@ -292,7 +294,7 @@ activate()
 ### 7.6 AI 合并
 
 - 入口：
-  - 分支详情“AI 合并分析”区域的“AI 合并”按钮，以及命令 `gitlens-lite.aiMergeBranch` / 分支右键菜单；
+  - 分支详情操作区的“AI 合并到当前分支”按钮，以及命令 `gitlens-lite.aiMergeBranch` / 分支右键菜单；
   - 已存在冲突时，合并冲突面板顶部的“AI 解决冲突”。
 - 发起合并前校验：当前分支存在、无进行中的 `MERGE_HEAD`、无已跟踪未提交更改、源分支确有领先提交、审核模型与 API Key 可用；用户模态确认后执行 `git merge --no-commit --no-ff <source>`。`--no-commit` 用于统一生成提交信息，`--no-ff` 保证始终产生合并提交。
 - 冲突扫描 `AiMergeService.scanConflicts`：
@@ -317,7 +319,7 @@ activate()
 ### 7.7 AI 代码评审
 
 - 两个入口共用“代码评审设置”（评审模型、评审规则、自定义提示词、输出语言与思考程度）：
-  - 分支详情面板在选中分支不是当前分支时显示“AI 代码评审”区域，动作包括“评审设置”“AI 评审分支差异”“取消评审”；评审方向为**当前分支（准备合并）→ 选中分支（目标）**，与同面板“合并分析”的选中分支 → 当前分支方向相反；
+  - 分支详情面板在选中分支不是当前分支时显示“AI 代码评审”区域，动作包括“评审设置”“AI 评审分支差异”“取消评审”；评审方向为**当前分支（准备合并）→ 选中分支（目标）**，与同面板“合并分析”的方向一致；
   - 提交详情面板在操作区显示“AI 评审”，评审区域提供“评审设置”“AI 评审这次提交/重新评审”“取消评审”。
 - `GitRepository.getCodeReviewContext(当前分支, 选中分支)` 收集分支评审上下文（`source = 当前分支`、`target = 选中分支`，merge-base 至当前分支的差异）：
   - `merge-base(target, source)`（无共同祖先时返回空，面板提示无法评审）；
@@ -339,11 +341,25 @@ activate()
 
 ### 7.8 AI 结果富文本渲染
 
-- `media/markdown.js` 是 Webview 内无第三方依赖的 Markdown 渲染器，同时供“AI 合并分析”和“AI 代码评审”结果区使用；`media/markdown.css` 只作用于 `.gl-markdown`，`media/review.css` 提供两处评审共用的执行步骤、徽标、思考过程与结果区样式，二者均由 `getBranchWebviewHtml` / `getWebviewHtml` 按页面加载。
+- `media/markdown.js` 是 Webview 内无第三方依赖的 Markdown 渲染器，同时供“AI 合并分析”“AI 代码评审”结果区与结论追问的回答使用；`media/markdown.css` 只作用于 `.gl-markdown`，`media/review.css` 提供两处评审共用的执行步骤、徽标、思考过程与结果区样式，二者均由 `getBranchWebviewHtml` / `getWebviewHtml` 按页面加载。
 - 支持标题、加粗、斜体、删除线、行内代码、围栏代码块（带语言标签）、有序/无序与嵌套列表、引用、表格、分隔线与链接；流式期间未闭合的围栏代码块、粗体或表格按已接收内容容错渲染。
 - 配色采用主题令牌并参考 opencode 的 Markdown 主题映射：标题使用 `charts.purple`（H1/H2 最亮，H3-H6 递减），加粗使用 `charts.orange`，斜体使用 `charts.yellow`，行内代码与代码块使用 `charts.green`，链接使用 `textLink.foreground`，列表与引用使用主题辅助色。
 - 安全边界：原始 HTML 全部转义；链接与图片仅接受 `http:`、`https:`、`mailto:`，其他协议只渲染标签文本；语言标签与属性统一转义；不加载 AI 输出中的远程图片。
 - Webview 收到 `analysisChunk` / `codeReviewChunk` / `commitReviewChunk` 时先累积原始文本，再以 80ms 节流重绘；重绘前记录滚动位置，用户停留在底部时自动跟随，否则保持原位置。点击链接经 `openExternal` 消息交给宿主校验协议后打开。
+- “模型思考过程”窗口同样跟随流式输出：追加分片时若用户停留在底部（阈值 32px）则滚动到最新内容；区块重渲染时恢复原滚动位置或继续贴底，避免完成瞬间跳回顶部。分支评审与提交评审共用该逻辑，合并分析使用同一实现。
+
+### 7.9 结论追问
+
+- 入口：分支详情的“AI 合并分析”“AI 代码评审”与提交详情的“AI 代码评审”在结论生成后（`status === 'done'` 且输出非空），结果下方渲染“继续提问”区域，包含历史问答、输入框与“提问”按钮；提问运行中输入框禁用并显示“停止回答”。
+- 提示词（`src/ai/followUp.ts`）：
+  - system 复用首次分析/评审的 system（角色、评审规则、自定义提示词与结论约定），追加“回答追问”的约束、输出语言与思考程度；
+  - user 依次包含仓库事实（复用 `buildMergeReviewPrompt` / `buildCodeReviewPrompt` / `buildCommitReviewPrompt` 的 user 内容，含 diff）、本次结论（上限 30,000 字符）、最近 6 轮已完成问答（每条回答裁剪 4,000 字符）与当前问题；
+  - 问题去除首尾空白并截断到 2,000 字符。
+- 请求：`AiFollowUpService.ask` 复用 `streamAiChat`，超时 120 秒，回答上限 20,000 字符；沿用该区块的模型、API Key 与思考程度；失败、取消的回答不进入后续历史。
+- 交互与状态：
+  - `FollowUpRunner`（`src/webviews/followUp.ts`）为每个区块各持一个实例，同一时间只允许一个回答，通过递增 generation 丢弃取消前仍在途的流式分片；
+  - 问答保存在 `MergeAnalysisPayload.qa` / `CodeReviewPayload.qa`，随面板载荷恢复；宿主通过 `qaState` / `qaChunk` 更新 Webview，回答按 Markdown 流式渲染；
+  - 重新分析/评审、切换分支、切换提交、拉取/合并/变基/重置/重命名、关闭面板都会取消在途追问；追问只作用于已完成的结论，不会触发重新分析。
 
 ## 8. 命令与安全
 
@@ -374,7 +390,7 @@ activate()
 
 ## 10. 测试与验证
 
-- 单元测试：55 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/流式分析/SecretStorage 隔离，代码评审默认设置与规范化、分支/提交评审提示词与结论解析、评审流式请求 mock，Markdown 富文本渲染与转义/链接协议过滤，以及冲突块解析/diff3/CRLF/多块写回、AI 冲突响应解析、合并提交信息提示词与规范化、AI 合并请求 mock。
+- 单元测试：57 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/流式分析/SecretStorage 隔离，代码评审默认设置与规范化、分支/提交评审提示词与结论解析、评审流式请求 mock，追问提示词（结论/历史/问题）与追问流式请求 mock，Markdown 富文本渲染与转义/链接协议过滤，以及冲突块解析/diff3/CRLF/多块写回、AI 冲突响应解析、合并提交信息提示词与规范化、AI 合并请求 mock。
 - 集成测试：真实 VS Code 扩展宿主 + 临时多分支仓库，验证：
   - 扩展激活、API 返回；
   - 仓库发现（main 分支）；

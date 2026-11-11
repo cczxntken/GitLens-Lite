@@ -130,6 +130,16 @@ export interface AnalysisStepPayload {
   detail?: string;
 }
 
+export interface AiQaTurnPayload {
+  id: string;
+  question: string;
+  answer: string;
+  status: 'running' | 'done' | 'cancelled' | 'error';
+  error?: string;
+  startedAt: number;
+  finishedAt?: number;
+}
+
 export interface MergeAnalysisPayload {
   status: 'idle' | 'running' | 'done' | 'cancelled' | 'error';
   steps: AnalysisStepPayload[];
@@ -141,6 +151,7 @@ export interface MergeAnalysisPayload {
   providerLabel?: string;
   startedAt?: number;
   finishedAt?: number;
+  qa?: AiQaTurnPayload[];
 }
 
 export interface CodeReviewPayload {
@@ -156,6 +167,7 @@ export interface CodeReviewPayload {
   commitCount?: number;
   startedAt?: number;
   finishedAt?: number;
+  qa?: AiQaTurnPayload[];
 }
 
 export interface BranchDetailsPayload {

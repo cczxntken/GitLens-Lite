@@ -8,16 +8,18 @@ import {
   type Disposable,
   type WebviewPanel,
 } from 'vscode';
-import { parseCodeReviewVerdict } from '../ai/codeReview';
+import { buildCommitReviewPrompt, parseCodeReviewVerdict } from '../ai/codeReview';
 import { Config } from '../config';
 import { Commands } from '../constants';
 import { truncateText } from '../git/formats';
-import type { GitCommitDetails } from '../git/models';
+import type { GitCommitDetails, GitCommitReviewContext } from '../git/models';
 import { Logger } from '../log';
 import type { AiCodeReviewService } from '../services/aiCodeReview';
+import type { AiFollowUpService } from '../services/aiFollowUp';
 import type { AiSettingsService } from '../services/aiSettings';
 import { GitService } from '../services/gitService';
 import { createCommitDetailsPayload, type CodeReviewPayload } from './data';
+import { FollowUpRunner } from './followUp';
 import { getMediaRoot, getWebviewHtml } from './html';
 
 interface WebviewMessage {
@@ -25,6 +27,8 @@ interface WebviewMessage {
   action?: string;
   path?: string;
   sha?: string;
+  scope?: string;
+  question?: string;
 }
 
 export class CommitDetailsController implements Disposable {
@@ -39,12 +43,17 @@ export class CommitDetailsController implements Disposable {
   private _codeReviewSha: string | undefined;
   private _codeReviewAbort: CancellationTokenSource | undefined;
   private _codeReviewGeneration = 0;
+  private _codeReviewContext: GitCommitReviewContext | undefined;
+  private readonly _reviewFollowUp: FollowUpRunner;
 
   constructor(
     private readonly _extensionUri: Uri,
     private readonly _aiSettings: AiSettingsService,
     private readonly _aiCodeReview: AiCodeReviewService,
-  ) {}
+    aiFollowUp: AiFollowUpService,
+  ) {
+    this._reviewFollowUp = new FollowUpRunner(aiFollowUp, message => this._postQaMessage(message));
+  }
 
   async show(root: string, sha: string): Promise<void> {
     if (this._disposed) return;
@@ -155,6 +164,14 @@ export class CommitDetailsController implements Disposable {
       case 'cancelReview':
         this._cancelCodeReview(true);
         break;
+      case 'askQuestion':
+        await this._askQuestion(message.scope, message.question);
+        break;
+      case 'cancelQuestion':
+        if (message.scope === 'commitReview') {
+          this._reviewFollowUp.cancel('commitReview', this._codeReview?.qa, true);
+        }
+        break;
       case 'openCodeReviewSettings':
         await commands.executeCommand(Commands.openAiCodeReviewSettings);
         break;
@@ -233,6 +250,7 @@ export class CommitDetailsController implements Disposable {
     const abort = new CancellationTokenSource();
     this._codeReviewAbort = abort;
     this._codeReviewSha = details.sha;
+    this._codeReviewContext = undefined;
     this._codeReview = {
       status: 'running',
       steps: [
@@ -247,6 +265,7 @@ export class CommitDetailsController implements Disposable {
       providerLabel: config.definition.label,
       model: config.model,
       startedAt: Date.now(),
+      qa: [],
     };
     this._postCodeReview();
 
@@ -254,6 +273,7 @@ export class CommitDetailsController implements Disposable {
       const context = await repository.getCommitReviewContext(details.sha);
       if (generation !== this._codeReviewGeneration || this._codeReview == null) return;
       if (context == null) throw new Error('无法收集该提交的评审上下文');
+      this._codeReviewContext = context;
 
       this._codeReview.fileCount = context.files.length;
       const parent = context.parents[0];
@@ -331,11 +351,14 @@ export class CommitDetailsController implements Disposable {
 
   private _clearCodeReview(): void {
     this._cancelCodeReview(false);
+    this._reviewFollowUp.cancel('commitReview', this._codeReview?.qa, false);
     this._codeReview = undefined;
+    this._codeReviewContext = undefined;
     this._codeReviewSha = undefined;
   }
 
   private _cancelCodeReview(updateState: boolean): void {
+    this._reviewFollowUp.cancel('commitReview', this._codeReview?.qa, false);
     this._codeReviewGeneration += 1;
     this._codeReviewAbort?.cancel();
     this._codeReviewAbort?.dispose();
@@ -366,9 +389,53 @@ export class CommitDetailsController implements Disposable {
     }
   }
 
+  private async _askQuestion(scope: string | undefined, question: string | undefined): Promise<void> {
+    if (scope !== 'commitReview' || question == null || question.trim() === '') return;
+    const review = this._codeReview;
+    if (review == null || review.status !== 'done' || review.output.trim() === '') return;
+    if (this._reviewFollowUp.running) return;
+    const context = this._codeReviewContext;
+    if (context == null) return;
+
+    const settings = this._aiSettings.getCodeReviewSettings();
+    const config = this._aiSettings.getCodeReviewRuntimeConfig(settings);
+    if (config.error) {
+      await this._promptSettings('打开评审设置', config.error);
+      return;
+    }
+    const apiKey = await this._aiSettings.getApiKey(settings.provider);
+    if (apiKey == null) {
+      await this._promptSettings('打开评审设置', `尚未配置 ${config.definition.label} 的 API Key。`);
+      return;
+    }
+
+    await this._reviewFollowUp.ask({
+      scope: 'commitReview',
+      qa: review.qa ?? (review.qa = []),
+      basePrompt: buildCommitReviewPrompt(settings, settings.reasoningEffort, context),
+      settings,
+      config,
+      apiKey,
+      output: review.output,
+      question,
+    });
+  }
+
+  private async _promptSettings(button: string, message: string): Promise<void> {
+    const action = await window.showWarningMessage(`GitLens Lite: ${message}`, button);
+    if (action === button) await commands.executeCommand(Commands.openAiCodeReviewSettings);
+  }
+
+  private _postQaMessage(message: unknown): void {
+    if (this._panel != null && this._ready) {
+      void this._panel.webview.postMessage(message);
+    }
+  }
+
   dispose(): void {
     this._disposed = true;
     this._cancelCodeReview(false);
+    this._reviewFollowUp.dispose();
     this._panel?.dispose();
     this._panel = undefined;
   }

@@ -20,6 +20,7 @@ import {
   codeReviewVerdictLabel,
   parseCodeReviewVerdict,
 } from '../../src/ai/codeReview';
+import { buildFollowUpPrompt, trimFollowUpQuestion } from '../../src/ai/followUp';
 import { buildMergeReviewPrompt, parseMergeVerdict } from '../../src/ai/mergeAnalysis';
 import {
   applyMergeResolutions,
@@ -32,6 +33,7 @@ import {
 import { AiGenerationError } from '../../src/ai/errors';
 import { AiCommitMessageService } from '../../src/services/aiCommitMessage';
 import { AiCodeReviewService } from '../../src/services/aiCodeReview';
+import { AiFollowUpService } from '../../src/services/aiFollowUp';
 import { AiMergeAnalysisService } from '../../src/services/aiMergeAnalysis';
 import { AiMergeResolverService } from '../../src/services/aiMergeResolver';
 import type { GitCodeReviewContext, GitCommitReviewContext, GitMergeAnalysisContext } from '../../src/git/models';
@@ -265,7 +267,10 @@ test('合并分析提示词与结论解析', () => {
   };
   const prompt = buildMergeReviewPrompt(review, 'high', context);
   assert.match(prompt.system, /重点检查资源加载/);
+  assert.match(prompt.system, /current branch \(source\)/);
   assert.match(prompt.system, /逻辑思维|Reason deeply|verify/i);
+  assert.match(prompt.user, /Target branch \(selected, merge destination\): main/);
+  assert.match(prompt.user, /Source branch \(current branch to merge into target\): feature/);
   assert.match(prompt.user, /src\/a\.ts/);
   assert.match(prompt.user, /ahead: 2|Source commits not in target \(ahead\): 2/);
   assert.equal(parseMergeVerdict('结论：安全\n## 冲突分析'), 'safe');
@@ -720,6 +725,74 @@ test('AiMergeResolverService 解析冲突结果并生成合并提交信息', asy
     });
     assert.equal(message, "Merge branch 'feature' into main\n\n- 合并支付配置\n- 解决冲突");
     assert.equal(requests.length, 2);
+  } finally {
+    await server.close();
+  }
+});
+
+test('追问提示词包含结论、历史与当前问题', () => {
+  const prompt = buildFollowUpPrompt(
+    {
+      system: 'SYSTEM RULES',
+      user: 'REPOSITORY FACTS',
+    },
+    {
+      language: 'zh-CN',
+      reasoningEffort: 'high',
+      output: '结论：需修改\n## 问题清单\nreview.txt 缺少边界判断。',
+      history: [{ question: '第一个问题', answer: '第一个回答' }],
+      question: '这个风险会影响哪些调用方？',
+    },
+  );
+  assert.match(prompt.system, /SYSTEM RULES/);
+  assert.match(prompt.system, /follow-up questions/i);
+  assert.match(prompt.system, /Simplified Chinese/);
+  assert.match(prompt.system, /Reason deeply/);
+  assert.match(prompt.user, /REPOSITORY FACTS/);
+  assert.match(prompt.user, /Review output/);
+  assert.match(prompt.user, /结论：需修改/);
+  assert.match(prompt.user, /Q1: 第一个问题/);
+  assert.match(prompt.user, /A1: 第一个回答/);
+  assert.match(prompt.user, /=== Question ===\n这个风险会影响哪些调用方？/);
+  assert.equal(trimFollowUpQuestion('  a\r\nb  '), 'a\nb');
+  assert.equal(trimFollowUpQuestion('x'.repeat(2500)).length, 2000);
+});
+
+test('AiFollowUpService 流式返回追问回答', async () => {
+  let body: { model?: string; stream?: boolean } | undefined;
+  const server = await listen((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    request.on('end', () => {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '这个风险只会影响 ' } }] })}\n\n`);
+      response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'review.txt 的写入。' } }] })}\n\n`);
+      response.end('data: [DONE]\n\n');
+    });
+  });
+
+  try {
+    const settings = defaultAiCodeReviewSettings();
+    settings.provider = 'custom';
+    settings.models.custom = 'follow-up-model';
+    const config = resolveAiProviderConfig('custom', settings.models, server.baseUrl);
+    const service = new AiFollowUpService();
+    const chunks: string[] = [];
+    const answer = await service.ask(
+      {
+        provider: 'custom',
+        config,
+        apiKey: 'test-key',
+        reasoningEffort: 'high',
+        prompt: { system: 'system', user: 'user' },
+      },
+      { onChunk: text => chunks.push(text) },
+    );
+    assert.equal(answer, '这个风险只会影响 review.txt 的写入。');
+    assert.equal(chunks.join(''), answer);
+    assert.equal(body?.model, 'follow-up-model');
+    assert.equal(body?.stream, true);
   } finally {
     await server.close();
   }

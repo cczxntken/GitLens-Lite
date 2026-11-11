@@ -6,6 +6,18 @@ const vscode = require('vscode');
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+async function prepareReviewDirection(root, api) {
+  // 评审/合并分析方向均为当前分支 → 目标分支：先切到 review，再用 main 作为目标分支。
+  try {
+    execFileSync('git', ['merge', '--abort'], { cwd: root, stdio: 'ignore' });
+  } catch {
+    // 没有进行中的合并时忽略。
+  }
+  execFileSync('git', ['checkout', '-q', 'review'], { cwd: root, stdio: 'ignore' });
+  await api.refresh();
+  await delay(800);
+}
+
 async function waitFor(predicate, timeoutMs, label) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -230,15 +242,7 @@ async function run() {
       await delay(1200);
     }
     if (visual === 'code-review-panel') {
-      // 评审方向为当前分支 → 目标分支：先把当前分支切到 review，再打开目标分支 main 的详情。
-      try {
-        execFileSync('git', ['merge', '--abort'], { cwd: root, stdio: 'ignore' });
-      } catch {
-        // 没有进行中的合并时忽略。
-      }
-      execFileSync('git', ['checkout', '-q', 'review'], { cwd: root, stdio: 'ignore' });
-      await api.refresh();
-      await delay(800);
+      await prepareReviewDirection(root, api);
       await vscode.commands.executeCommand('gitlens-lite.showBranchDetails', {
         root,
         branch: 'main',
@@ -251,10 +255,11 @@ async function run() {
       await delay(1200);
     }
     if (visual === 'analysis') {
+      await prepareReviewDirection(root, api);
       await vscode.commands.executeCommand('gitlens-lite.showBranchDetails', {
         root,
-        branch: 'feature',
-        fullName: 'refs/heads/feature',
+        branch: 'main',
+        fullName: 'refs/heads/main',
       });
       await delay(1500);
     }
