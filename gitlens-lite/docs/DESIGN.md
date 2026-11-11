@@ -38,6 +38,7 @@ gitlens-lite/
 │   │   ├── models.ts             # GitCommit/Branch/Tag/Stash/Blame...
 │   │   ├── parsers.ts            # porcelain 解析（纯函数）
 │   │   ├── formats.ts            # 模板/相对时间（纯函数）
+│   │   ├── graph.ts              # 提交列表车道计算（纯函数）
 │   │   ├── remote.ts             # 远程 URL → Web 链接（纯函数）
 │   ├── ai/
 │   │   ├── providers.ts          # 厂商、默认模型、提交/评审提示词、思考程度
@@ -63,7 +64,7 @@ gitlens-lite/
 │   ├── views/                    # 9 个 TreeDataProvider
 │   └── webviews/                 # 提交详情、分支详情、合并冲突、AI 设置、消息协议
 ├── media/                        # Webview CSS/JS、图标
-├── test/unit/                    # 57 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
+├── test/unit/                    # 61 项 node:test 测试（头像服务依赖 VS Code 全局存储，通过集成测试与截图验证）
 ├── test/integration/             # @vscode/test-electron
 └── docs/                         # 调研、设计、验证、截图
 ```
@@ -228,6 +229,10 @@ activate()
 
 - `BranchDetailsController` 单例面板；标题为 `分支名 · 当前分支/远程分支/分支`。
 - 载荷：分支类型与全名、上游跟踪、相对当前分支的领先/落后与共同祖先、最新提交、提交总数与提交列表（初始 40 条，可继续加载）。
+- 提交列表：单行表格布局，列为“提交图车道 → 引用标签 + 提交信息 → 作者 → 短哈希 → 相对时间”。
+  - `buildCommitGraph`（`src/git/graph.ts`）按 git log 顺序计算车道：首父提交延续当前车道，其余父提交分配到右侧空车道，多条车道等待同一提交时标记汇入；返回每行的 `lane`、`activeBefore/activeAfter`、`converges`、`branches` 与全局 `laneCount`。
+  - Webview 按每行数据绘制 SVG：活跃车道竖线、节点圆点、分叉/汇入贝塞尔曲线；车道颜色取自 `charts.*` 主题色并循环。
+  - 引用标签内联在提交信息前（最多 3 个，超出显示 `+N`），复用 `.ref-pill` 配色；作者、短哈希、相对时间右对齐成列，窄屏隐藏作者与时间列。
 - 动作：切换、创建新分支、拉取（仅当前分支）、推送（本地分支，无上游时选择远程并设置上游）、合并（默认/仅快进/禁止快进）、变基、重置（soft/mixed/hard）、重命名、删除、复制分支名/最新哈希、fetch、在浏览器打开；具体 Git 命令统一走 `commands`，确认、错误提示与刷新保持一致。
 - 删除或重命名成功后同步更新面板；分支被外部删除时显示错误状态。
 - 监听 `GitService.onDidChange`，面板可见时自动刷新；`retainContextWhenHidden=false`，隐藏后通过 ready 握手重新渲染。
@@ -390,7 +395,7 @@ activate()
 
 ## 10. 测试与验证
 
-- 单元测试：57 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/流式分析/SecretStorage 隔离，代码评审默认设置与规范化、分支/提交评审提示词与结论解析、评审流式请求 mock，追问提示词（结论/历史/问题）与追问流式请求 mock，Markdown 富文本渲染与转义/链接协议过滤，以及冲突块解析/diff3/CRLF/多块写回、AI 冲突响应解析、合并提交信息提示词与规范化、AI 合并请求 mock。
+- 单元测试：61 项，覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/流式分析/SecretStorage 隔离，代码评审默认设置与规范化、分支/提交评审提示词与结论解析、评审流式请求 mock，追问提示词（结论/历史/问题）与追问流式请求 mock，提交图线性/合并/汇入车道计算，Markdown 富文本渲染与转义/链接协议过滤，以及冲突块解析/diff3/CRLF/多块写回、AI 冲突响应解析、合并提交信息提示词与规范化、AI 合并请求 mock。
 - 集成测试：真实 VS Code 扩展宿主 + 临时多分支仓库，验证：
   - 扩展激活、API 返回；
   - 仓库发现（main 分支）；

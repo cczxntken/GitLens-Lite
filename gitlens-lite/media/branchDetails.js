@@ -131,16 +131,15 @@
     return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size / 3)}px" aria-hidden="true">${image}${escapeHtml(initials)}</span>`;
   }
 
-  function refsHtml(refs, limit) {
+  function refsInlineHtml(refs, limit) {
     if (!refs || refs.length === 0) return '';
-    const labels = { head: 'HEAD', branch: '分支', remote: '远程', tag: '标签', other: '引用' };
-    const visible = limit == null ? refs : refs.slice(0, limit);
-    const extra = limit != null && refs.length > limit ? `<span class="ref-more">+${refs.length - limit}</span>` : '';
+    const visible = refs.slice(0, limit);
+    const extra = refs.length > limit ? `<span class="ref-more">+${refs.length - limit}</span>` : '';
     const pills = visible
       .map(ref =>
         ref.type === 'head'
-          ? '<span class="ref-pill head" title="HEAD"><span class="ref-kind">HEAD</span></span>'
-          : `<span class="ref-pill ${escapeHtml(ref.type)}" title="${escapeHtml(ref.name)}"><span class="ref-kind">${labels[ref.type] || '引用'}</span>${escapeHtml(ref.name)}</span>`,
+          ? '<span class="ref-pill head compact" title="HEAD">HEAD</span>'
+          : `<span class="ref-pill ${escapeHtml(ref.type)} compact" title="${escapeHtml(ref.name)}">${escapeHtml(ref.name)}</span>`,
       )
       .join('');
     return pills + extra;
@@ -152,21 +151,66 @@
     return `${data.upstream} · ${arrow}`;
   }
 
-  function commitRow(commit) {
-    const refs = refsHtml(commit.refs, 2);
-    const merge = commit.isMerge ? '<span class="merge-tag">合并</span>' : '';
-    return `<div class="commit-row" role="button" tabindex="0" data-sha="${escapeHtml(commit.sha)}" title="${escapeHtml(`查看提交 ${commit.shortSha}`)}">
-      <span class="commit-avatar">${avatarHtml(commit.authorAvatar, commit.authorInitials, 28)}</span>
-      <div class="commit-main">
-        <div class="commit-subject">${escapeHtml(commit.subject)}</div>
-        <div class="commit-meta">
-          <span class="commit-author">${escapeHtml(commit.author)}</span>
-          <span class="dot">·</span><span>${escapeHtml(commit.relative)}</span>
-          <span class="dot">·</span><span class="mono">${escapeHtml(commit.shortSha)}</span>
-          ${merge}
-        </div>
-      </div>
-      <div class="commit-refs">${refs}</div>
+  const laneColors = [
+    'var(--vscode-charts-blue, #58a6ff)',
+    'var(--vscode-charts-purple, #a371f7)',
+    'var(--vscode-charts-green, #3fb950)',
+    'var(--vscode-charts-orange, #f0883e)',
+    'var(--vscode-charts-yellow, #d29922)',
+    'var(--vscode-charts-red, #f85149)',
+    'var(--vscode-charts-cyan, #39c5cf)',
+  ];
+
+  function laneColor(index) {
+    return laneColors[index % laneColors.length];
+  }
+
+  function commitGraphSvg(row, laneCount) {
+    const laneWidth = 14;
+    const height = 32;
+    const total = Math.max(laneCount, row.lane + 1, 1);
+    const width = total * laneWidth;
+    const x = index => index * laneWidth + laneWidth / 2;
+    const mid = height / 2;
+    const parts = [];
+    const path = (d, color) => parts.push(`<path d="${d}" fill="none" stroke-width="1.6" style="stroke:${color}" />`);
+
+    for (let index = 0; index < total; index += 1) {
+      const color = laneColor(index);
+      const before = row.activeBefore[index] === true;
+      const after = row.activeAfter[index] === true;
+      if (index === row.lane) {
+        if (before) path(`M ${x(index)} 0 L ${x(index)} ${mid}`, color);
+        if (after) path(`M ${x(index)} ${mid} L ${x(index)} ${height}`, color);
+      } else if (row.converges.includes(index)) {
+        path(`M ${x(index)} 0 C ${x(index)} ${mid - 6}, ${x(row.lane)} ${mid - 6}, ${x(row.lane)} ${mid}`, color);
+      } else if (row.branches.includes(index)) {
+        path(`M ${x(row.lane)} ${mid} C ${x(row.lane)} ${mid + 6}, ${x(index)} ${height - 6}, ${x(index)} ${height}`, laneColor(row.lane));
+      } else if (before && after) {
+        path(`M ${x(index)} 0 L ${x(index)} ${height}`, color);
+      } else if (before || after) {
+        path(`M ${x(index)} 0 L ${x(index)} ${mid}`, color);
+        path(`M ${x(index)} ${mid} L ${x(index)} ${height}`, color);
+      }
+    }
+
+    parts.push(
+      `<circle cx="${x(row.lane)}" cy="${mid}" r="3.2" style="fill:${laneColor(row.lane)};stroke:var(--vscode-editor-background, #1e1e1e)" stroke-width="1.2" />`,
+    );
+    return `<svg class="commit-graph" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${parts.join('')}</svg>`;
+  }
+
+  function commitRow(commit, graphRow, laneCount) {
+    const graph = graphRow ? commitGraphSvg(graphRow, laneCount) : '<span class="commit-graph-empty"></span>';
+    return `<div class="commit-row" role="button" tabindex="0" data-sha="${escapeHtml(commit.sha)}" title="${escapeHtml(`查看提交 ${commit.shortSha} · ${commit.subject}`)}">
+      <span class="commit-graph-cell">${graph}</span>
+      <span class="commit-message">
+        ${refsInlineHtml(commit.refs, 3)}
+        <span class="commit-subject">${escapeHtml(commit.subject)}</span>
+      </span>
+      <span class="commit-author" title="${escapeHtml(commit.author)}">${escapeHtml(commit.author)}</span>
+      <span class="commit-sha mono">${escapeHtml(commit.shortSha)}</span>
+      <span class="commit-date">${escapeHtml(commit.relative)}</span>
     </div>`;
   }
 
@@ -593,7 +637,9 @@
       .filter(Boolean)
       .join('');
     const commits = data.commits.length
-      ? data.commits.map(commitRow).join('')
+      ? data.commits
+          .map((commit, index) => commitRow(commit, data.graph?.rows[index], data.graph?.laneCount ?? 1))
+          .join('')
       : '<div class="empty-commits">该分支还没有提交。</div>';
     const more = data.hasMore
       ? `<div class="load-more"><button class="gl-btn" data-action="loadMore">加载更多提交（${escapeHtml(String(data.loadedCommits))} / ${escapeHtml(String(data.totalCommits))}）</button></div>`

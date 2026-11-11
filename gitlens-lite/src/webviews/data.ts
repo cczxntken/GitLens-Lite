@@ -18,6 +18,7 @@ import type {
   GitMergeState,
   GitRef,
 } from '../git/models';
+import { buildCommitGraph, type CommitGraph } from '../git/graph';
 import { shortSha } from '../git/parsers';
 import { getWebRemote } from '../git/remote';
 import type { AiMergeChoiceKind } from '../services/aiMerge';
@@ -210,6 +211,7 @@ export interface BranchDetailsPayload {
     relative: string;
   };
   commits: BranchCommitPayload[];
+  graph: CommitGraph;
 }
 
 function commitAvatar(commit: GitCommit): string | undefined {
@@ -294,6 +296,7 @@ export async function createBranchDetailsPayload(
     },
     tip,
     commits: commits.map(commit => branchCommitPayload(commit, locale)),
+    graph: buildCommitGraph(commits.map(commit => ({ sha: commit.sha, parents: commit.parents }))),
   };
 }
 

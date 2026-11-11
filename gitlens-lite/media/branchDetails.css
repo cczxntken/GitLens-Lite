@@ -228,11 +228,11 @@
 
 .commit-row {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) minmax(64px, 140px) 62px 92px;
   align-items: center;
   gap: 10px;
-  min-height: 46px;
-  padding: 7px 12px;
+  min-height: 32px;
+  padding: 0 12px 0 8px;
   border-top: 1px solid var(--gl-subtle-border);
   cursor: pointer;
 }
@@ -250,16 +250,45 @@
   outline-offset: -1px;
 }
 
-.commit-avatar .avatar {
-  width: 28px;
-  height: 28px;
+.commit-graph-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
 }
 
-.commit-main {
+.commit-graph {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.commit-graph-empty {
+  display: block;
+  width: 14px;
+  height: 32px;
+}
+
+.commit-message {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
+.commit-message .ref-pill.compact,
+.commit-message .ref-more {
+  flex: 0 0 auto;
+}
+
+.ref-pill.compact {
+  height: 16px;
+  padding: 0 5px;
+  font-size: 9.5px;
+  line-height: 14px;
+}
+
 .commit-subject {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -267,49 +296,30 @@
   font-weight: 500;
 }
 
-.commit-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  margin-top: 2px;
+.commit-author {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--gl-muted);
+  font-size: 11px;
+  text-align: right;
+}
+
+.commit-sha {
   color: var(--gl-muted);
   font-size: 10.5px;
+  text-align: right;
 }
 
-.commit-meta .mono {
-  font-size: 10px;
-}
-
-.commit-author {
-  color: var(--vscode-editor-foreground);
-  opacity: 0.8;
+.commit-date {
+  color: var(--gl-muted);
+  font-size: 10.5px;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .dot {
   opacity: 0.5;
-}
-
-.merge-tag {
-  display: inline-flex;
-  align-items: center;
-  height: 15px;
-  padding: 0 4px;
-  border-radius: var(--gl-radius-xs);
-  background: var(--gl-subtle-bg-strong);
-  color: var(--gl-muted);
-  font-size: 9px;
-  font-weight: 600;
-}
-
-.commit-refs {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  max-width: 300px;
-  overflow: hidden;
-  white-space: nowrap;
 }
 
 .ref-more {
@@ -376,10 +386,11 @@
   }
 
   .commit-row {
-    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) 56px;
   }
 
-  .commit-refs {
+  .commit-author,
+  .commit-date {
     display: none;
   }
 }
