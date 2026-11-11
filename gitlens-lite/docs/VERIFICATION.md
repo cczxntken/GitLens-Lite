@@ -1,7 +1,7 @@
 # 验证记录
 
 - 验证时间：2026-11-10
-- 版本：1.17.0（文件/行历史高亮当前文件）
+- 版本：1.18.1（文件/行历史视图使用新的 SCM 视图 ID，修复迁移后不显示）
 - 环境：macOS、Visual Studio Code 1.144.0、Node 25.2.1、Git 2.52.0
 - 扩展宿主：`/Applications/Visual Studio Code.app/Contents/MacOS/Code`
 
@@ -13,7 +13,7 @@ $ npm run compile
 > tsc -p tsconfig.json --noEmit
   dist/extension.js      370.7kb
   dist/extension.js.map  671.0kb
-⚡ Done in ~11ms
+⚡ Done in ~10ms
 ```
 
 - `tsc` 严格模式零 error；无未处理警告。
@@ -125,7 +125,7 @@ Exit code: 0
 
 测试启动注意：本机环境带有 `ELECTRON_RUN_AS_NODE=1`，会导致 VS Code 以 Node 模式启动并把工作区当作脚本执行；测试脚本启动前显式删除该环境变量。VS Code 可执行文件路径可通过 `VSCODE_EXECUTABLE` 覆盖。
 
-本次 1.17.0 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 合并、创建分支与 AI 代码评审设置命令已注册，`MergeConflictsController`、`BranchDetailsController`、`CommitDetailsController` 在扩展激活时完成依赖注入。
+本次 1.18.1 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 合并、创建分支与 AI 代码评审设置命令已注册，`MergeConflictsController`、`BranchDetailsController`、`CommitDetailsController` 在扩展激活时完成依赖注入。
 
 ## 4. 可视化验证
 
@@ -142,7 +142,7 @@ Exit code: 0
 - `docs/screenshots/branch-details.png`：当前分支详情面板，分支徽标、拉取/推送/获取远程更新按钮、上游跟踪、最新提交、提交总数与提交记录。
 - `docs/screenshots/merge-conflicts.png`：合并冲突面板，冲突文件列表、按分支选择的解决按钮、合并编辑器入口、冲突进度与自动生成的合并提交信息。
 - `docs/screenshots/ai-settings.png`：AI 设置面板，厂商/模型/API Key、SecretStorage 说明、提交信息格式与语言。
-- `docs/screenshots/settings-entry.png`：GitLens Lite 视图标题栏的齿轮设置入口。
+- `docs/screenshots/scm-views.png`：SCM 侧边栏中的文件历史/行历史视图（与仓库、提交、分支同组），行历史标题栏显示齿轮设置入口；活动栏不再显示 GitLens Lite 图标。
 - `docs/screenshots/ai-review-settings.png`：AI 设置面板的“合并分析”Tab，审核模型、API Key 状态、独立的思考程度与自定义审核规范。
 - `docs/screenshots/merge-analysis.png`：分支详情的 AI 合并分析区域；当前分支为 review、选中目标分支为 main，文案为“审核将当前分支 review 合并到目标分支 main 的可行性”，完成一次分析后展示“需注意”徽标、6 个执行步骤、思考过程与 Markdown 报告，下方代码评审区域方向一致。
 - `docs/screenshots/ai-code-review-settings.png`：AI 设置面板的“代码评审”Tab，评审模型、API Key 状态、独立思考程度、评审规则与自定义提示词。
@@ -164,7 +164,7 @@ AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协�
 - 提交详情面板无溢出，文件行可点击打开 diff（由命令实现）。
 - 分支详情面板在 1024px 左右宽度下无横向溢出：标题、徽标、操作按钮、摘要卡片与提交行按预期换行；当前分支隐藏切换/合并/变基/重置/删除按钮。
 - 合并冲突面板显示两项冲突，`使用 main` / `使用 conflict` / `合并编辑器` / `标记已解决` 按钮可点击；通过 CDP 验证“使用当前分支”解决后进度从 0/2 更新为 1/2、2/2，提交按钮由禁用变为可用；`git.openMergeEditor` 能打开 VS Code 三方合并编辑器。
-- GitLens Lite 视图标题栏显示齿轮按钮，点击后打开 AI 设置面板；该入口通过稳定的 `view/title` 菜单贡献（容器标题栏按钮为提议 API，未使用）。
+- 文件历史/行历史视图已并入 SCM 侧边栏，与仓库/提交/分支同组，活动栏不再显示 GitLens Lite 图标；视图标题栏的齿轮按钮可打开 AI 设置面板，该入口通过稳定的 `view/title` 菜单贡献。
 - AI 设置面板 Tab 可切换“AI 提交信息”与“合并分析”，审核设置页显示审核模型、密钥状态、独立思考程度与审核规范。
 - 分支详情合并区域显示 AI 合并分析卡片，包含“分析设置”“AI 分析合并可行性”和可展开的“分析过程与结果”窗口；方向与代码评审一致（当前分支 → 目标分支），AI 合并按钮移至分支操作区。
 - 通过 CDP 配置本地 mock 分析服务并点击“AI 分析合并可行性”：请求按“当前分支 → 目标分支”方向携带 `Target branch (selected, merge destination): main`、`Source branch (current branch to merge into target): review`、1 个当前分支提交与 1 个变更文件；执行步骤全部完成（基线、无潜在冲突、当前分支领先 1 / 目标分支领先 2），流式输出 `结论：需注意`，verdict badge 显示“需注意”，输出窗口自动展开并渲染 Markdown；设置面板 Tab 可在“AI 提交信息”和“合并分析”间切换。AI 合并按钮位于分支操作区（选中分支 → 当前分支），不在分析卡片内。
@@ -172,6 +172,7 @@ AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协�
 - AI 设置面板 Tab 可切换到“代码评审”，显示评审模型、密钥状态、独立思考程度（默认 High）与“评审规则/自定义提示词”两个文本域。
 - 通过 CDP 配置本地 mock OpenAI 兼容服务（`http://127.0.0.1:18999/v1`、`mock-review-model`、`mock-key`），保存通用设置与代码评审设置后关闭设置面板；可视化流程先把当前分支切到 `review`，再打开目标分支 `main` 的详情。点击“AI 评审分支差异”后，请求按“当前分支 → 目标分支”方向携带 1 个变更文件与 1 个提交（user 提示词为 `Target branch (selected, merge destination): main` 与 `Source branch (current branch to merge into target): review`），SSE 流式返回思考内容与报告；面板文案为“评审当前分支 review 相对目标分支 main 的差异代码”，结论徽标显示“需修改”，5 个执行步骤全部完成，`#review-reasoning` 显示“先确认差异文件与提交范围。”，报告包含“## 变更概览”与按严重程度列出的 `review.txt` 问题。
 - 通过 CDP 在合并分析、分支代码评审与提交评审结论下方输入问题并点击“提问”：三个区块各自维护问答历史，回答按 Markdown 流式渲染，输入框在回答期间禁用、完成后恢复；追问请求的 user 内容包含 `=== Repository facts ===`、`=== Review output ===`、`=== Previous follow-up questions ===` 与 `=== Question ===`，system 为原评审 system 追加 `Follow-up questions` 约定。
+- 文件历史/行历史已并入 SCM 侧边栏（仓库、提交、分支之后），活动栏不再显示 GitLens Lite 图标；两份视图标题栏的设置齿轮仍可用。视图 ID 改为 `gitlens-lite.views.scm.fileHistory` / `gitlens-lite.views.scm.lineHistory`，避免沿用旧容器 ID 时被历史视图状态隐藏。
 - 文件历史展开 `second commit` 后，当前文件 `a.txt` 的标签显示为蓝色强调色 + 整名高亮背景 + 右侧蓝色圆点；同提交的 `BallPoolPVPNetMgr.cs` 保持默认样式；行历史复用同一逻辑。
 - 分支详情提交列表在真实仓库上渲染 33 行提交图：线性段为单车道竖线+节点；`merge feature` 行从主车道分叉出紫色第二车道，`feature commit` 位于第二车道，`second commit` 处两条车道汇入同一节点；引用标签（`HEAD`、`main`、`origin/main`、`feature`、`v1.0`）内联显示，作者/短哈希/相对时间成列右对齐。
 - 三处“模型思考过程”窗口在流式输出时自动跟随最新内容：CDP 读取合并分析、分支评审与提交评审的滚动状态均为 `scrollTop=440 / scrollHeight=660 / clientHeight=220`（正好贴底），完成后的区块重渲染仍保持底部；用户上滚时暂停跟随并在重渲染后恢复原位置。
@@ -202,10 +203,10 @@ AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协�
 
 ```text
 $ npm run package
-DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.17.0.vsix (42 files, 2.78 MB)
+DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.18.1.vsix (41 files, 2.88 MB)
 ```
 
-- 打包结果：42 个文件，约 2.78 MB（版本 1.17.0）。
+- 打包结果：41 个文件，约 2.88 MB（版本 1.18.1）。
 - 打包内容：`dist/extension.js`、`media/*`（含 `markdown.js` / `markdown.css` / `review.css`）、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。

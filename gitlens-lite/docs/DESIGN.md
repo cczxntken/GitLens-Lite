@@ -191,13 +191,15 @@ activate()
 
 `BaseViewProvider` 统一 `TreeDataProvider` 与刷新事件；节点是 `TreeItem & {kind, children?, data?}`。
 
+9 个 TreeDataProvider 全部注册在 **SCM 视图容器**：`repositories`、`commits`、`branches`、`fileHistory`、`lineHistory`、`remotes`、`stashes`、`tags`、`contributors`；不再贡献独立的活动栏容器。
+
 - `repositories`：仓库根 → 工作区更改/最近提交分组。
 - `commits`：仓库（多根时）→ 当前分支分组 → 提交 → 文件。
 - `branches`：目录树或平铺；可显示远程分支。点击分支打开“分支详情”面板；当前分支、普通本地分支与远程分支使用不同 `contextValue`，驱动拉取、推送、合并、变基、重置、重命名、删除等右键菜单。分支视图标题栏提供拉取/推送/合并入口。
 - `remotes`：远程 → 远程分支 → 提交。
 - `stashes` / `tags` / `contributors`：对应实体 → 文件/提交。
-- `fileHistory`：活动文件 → 提交 → 文件。
-- `lineHistory`：活动文件当前行 → 提交。
+- `fileHistory`：活动文件 → 提交 → 文件；位于 SCM 侧边栏，与仓库/提交/分支同组。
+- `lineHistory`：活动文件当前行 → 提交；同样位于 SCM 侧边栏。
 
 节点 `data` 携带 `{root, sha, path, branch}`，以便 `view/item/context` 菜单命令通过 TreeItem 参数拿到数据；同时 `TreeItem.command.arguments` 保证点击行为。
 
@@ -277,8 +279,8 @@ activate()
   - Grok：`max` 映射 `xhigh`，`none` 映射 `low`（不可完全关闭）；
   - OpenCode Go：`max` 映射 `high`；
   - Gemini/自定义：写入提示词，不强制传参。
-- SCM“更改”标题栏通过 `scm/title` 菜单贡献 `$(sparkle)` 按钮；GitLens Lite 视图通过稳定的 `view/title` 菜单贡献 `$(settings-gear)` 按钮。生成结果通过内置 Git 扩展 API 写入 `Repository.inputBox.value`，不可用时回退剪贴板。
-- VS Code 稳定版尚未开放 `viewContainer/title`（提议 API），因此齿轮位于视图标题栏而不是容器标题栏。
+- SCM“更改”标题栏通过 `scm/title` 菜单贡献 `$(sparkle)` 按钮；文件历史/行历史视图通过稳定的 `view/title` 菜单贡献 `$(settings-gear)` 按钮。生成结果通过内置 Git 扩展 API 写入 `Repository.inputBox.value`，不可用时回退剪贴板。
+- 视图并入 SCM 侧边栏后不再有独立活动栏容器；设置齿轮位于文件历史/行历史视图标题栏（未使用 `viewContainer/title` 提议 API）。
 
 ### 7.5 合并可行性分析
 

@@ -48,8 +48,8 @@ export const Commands = {
 export type CommandId = (typeof Commands)[keyof typeof Commands];
 
 export const Views = {
-  fileHistory: 'gitlens-lite.views.fileHistory',
-  lineHistory: 'gitlens-lite.views.lineHistory',
+  fileHistory: 'gitlens-lite.views.scm.fileHistory',
+  lineHistory: 'gitlens-lite.views.scm.lineHistory',
   repositories: 'gitlens-lite.views.repositories',
   commits: 'gitlens-lite.views.commits',
   branches: 'gitlens-lite.views.branches',

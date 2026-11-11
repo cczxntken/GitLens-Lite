@@ -76,7 +76,7 @@ async function run() {
   // 视图与 SCM 命令应正常执行
   await vscode.commands.executeCommand('gitlens-lite.views.commits.focus');
   await delay(300);
-  await vscode.commands.executeCommand('gitlens-lite.views.fileHistory.focus');
+  await vscode.commands.executeCommand('gitlens-lite.views.scm.fileHistory.focus');
   await delay(300);
   await vscode.commands.executeCommand('gitlens-lite.loadMoreFileHistory');
   await vscode.commands.executeCommand('gitlens-lite.loadMoreLineHistory');
@@ -220,10 +220,12 @@ async function run() {
       await delay(1200);
     }
     if (visual === 'settings-entry') {
+      // 视图已并入 SCM 侧边栏，截图聚焦 SCM 中的文件历史视图。
+      await vscode.commands.executeCommand('workbench.view.scm');
       try {
-        await vscode.commands.executeCommand('workbench.view.extension.gitlens-lite');
+        await vscode.commands.executeCommand('gitlens-lite.views.scm.fileHistory.focus');
       } catch {
-        // 仅用于截图验证，命令不存在时忽略。
+        // 仅用于截图验证，忽略聚焦失败。
       }
       await delay(1200);
     }
@@ -275,7 +277,7 @@ async function run() {
       const manyUri = vscode.Uri.file(path.join(root, 'many.txt'));
       const manyDocument = await vscode.workspace.openTextDocument(manyUri);
       await vscode.window.showTextDocument(manyDocument);
-      await vscode.commands.executeCommand('gitlens-lite.views.fileHistory.focus');
+      await vscode.commands.executeCommand('gitlens-lite.views.scm.fileHistory.focus');
       await delay(1200);
     }
     if (visual === 'worktree') {
@@ -288,7 +290,7 @@ async function run() {
     }
     if (visual === 'files') {
       await vscode.window.showTextDocument(document);
-      await vscode.commands.executeCommand('gitlens-lite.views.fileHistory.focus');
+      await vscode.commands.executeCommand('gitlens-lite.views.scm.fileHistory.focus');
       await delay(800);
       for (const command of ['list.focusFirst', 'list.expand']) {
         try {
