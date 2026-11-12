@@ -779,7 +779,8 @@
   }
 
   app.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    // 中文输入法按 Enter 确认候选词时不应触发发送。
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       const target = event.target;
       if (target instanceof HTMLInputElement && target.classList.contains('qa-input')) {
         event.preventDefault();

@@ -119,7 +119,11 @@ export class BranchDetailsController implements Disposable {
       this._panel.onDidChangeViewState(event => {
         if (!event.webviewPanel.visible) {
           this._ready = false;
+          return;
         }
+        // Webview 被隐藏后可能保留 DOM 而不重发 ready，需主动补发状态，否则后续提问与流式结果全部被丢弃。
+        this._ready = true;
+        void this._send();
       });
       this._ready = false;
     } else {
@@ -205,7 +209,7 @@ export class BranchDetailsController implements Disposable {
 
   private async _onMessage(message: WebviewMessage): Promise<void> {
     if (message.type === 'ready') {
-      if (this._ready) return;
+      // 面板重新显示或 Webview 重载后都会重新握手，必须重新下发状态，避免停留在空白/旧内容。
       this._ready = true;
       await this._send();
       return;
@@ -568,7 +572,7 @@ export class BranchDetailsController implements Disposable {
   }
 
   private _postAnalysis(): void {
-    if (this._panel != null && this._ready && this._analysis != null) {
+    if (this._panel != null && this._analysis != null) {
       void this._panel.webview.postMessage({ type: 'analysisState', analysis: this._analysis });
     }
   }
@@ -759,7 +763,7 @@ export class BranchDetailsController implements Disposable {
   }
 
   private _postCodeReview(): void {
-    if (this._panel != null && this._ready && this._codeReview != null) {
+    if (this._panel != null && this._codeReview != null) {
       void this._panel.webview.postMessage({ type: 'codeReviewState', codeReview: this._codeReview });
     }
   }
@@ -769,10 +773,16 @@ export class BranchDetailsController implements Disposable {
 
     if (scope === 'codeReview') {
       const review = this._codeReview;
-      if (review == null || review.status !== 'done' || review.output.trim() === '') return;
+      if (review == null || review.status !== 'done' || review.output.trim() === '') {
+        void window.showWarningMessage('GitLens Lite: 当前评审尚未完成，暂时无法提问。');
+        return;
+      }
       if (this._codeReviewFollowUp.running) return;
       const context = this._codeReviewContext;
-      if (context == null) return;
+      if (context == null) {
+        void window.showWarningMessage('GitLens Lite: 评审上下文已失效，请重新评审后再提问。');
+        return;
+      }
 
       const settings = this._aiSettings.getCodeReviewSettings();
       const config = this._aiSettings.getCodeReviewRuntimeConfig(settings);
@@ -805,10 +815,16 @@ export class BranchDetailsController implements Disposable {
 
     if (scope !== 'analysis') return;
     const analysis = this._analysis;
-    if (analysis == null || analysis.status !== 'done' || analysis.output.trim() === '') return;
+    if (analysis == null || analysis.status !== 'done' || analysis.output.trim() === '') {
+      void window.showWarningMessage('GitLens Lite: 当前分析尚未完成，暂时无法提问。');
+      return;
+    }
     if (this._analysisFollowUp.running) return;
     const context = this._analysisContext;
-    if (context == null) return;
+    if (context == null) {
+      void window.showWarningMessage('GitLens Lite: 分析上下文已失效，请重新分析后再提问。');
+      return;
+    }
 
     const settings = this._aiSettings.getReviewSettings();
     const config = this._aiSettings.getReviewRuntimeConfig(settings);
@@ -854,7 +870,7 @@ export class BranchDetailsController implements Disposable {
   }
 
   private _postQaMessage(message: unknown): void {
-    if (this._panel != null && this._ready) {
+    if (this._panel != null) {
       void this._panel.webview.postMessage(message);
     }
   }
