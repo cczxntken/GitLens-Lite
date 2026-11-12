@@ -102,7 +102,8 @@ test('代码评审设置与合并审核设置相互独立', () => {
   assert.equal(review.provider, 'deepseek');
   assert.equal(review.reasoningEffort, 'high');
   assert.match(review.rules, /逻辑缺陷/);
-  assert.match(review.prompt, /结论：通过/);
+  assert.match(review.prompt, /未发现明显问题/);
+  assert.doesNotMatch(review.rules, /5\.输出要求/);
 
   const mergeReview = defaultAiReviewSettings();
   assert.notEqual(review.rules, mergeReview.rules);

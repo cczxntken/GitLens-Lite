@@ -66,9 +66,9 @@ function buildReviewSystem(
     rules ? ['Follow these custom review rules:', rules] : [],
     extra ? ['Additional instructions:', extra] : [],
     [
-      'Always include an explicit verdict line in this form:',
+      'Always start the report with an explicit verdict line in this form:',
       '结论：通过 | 需修改 | 高风险',
-      'Then include the sections required by the review rules or additional instructions.',
+      'Then follow the review rules and additional instructions.',
     ],
   ]
     .map(lines => lines.join('\n'))
