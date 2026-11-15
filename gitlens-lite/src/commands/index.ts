@@ -401,13 +401,18 @@ async function pickCommitFile(repository: GitRepository, details: GitCommitDetai
   }
 }
 
+function isSamePath(left: string, right: string): boolean {
+  // Windows 路径大小写不敏感，且 Uri.fsPath 会把盘符转为小写；path.relative 统一分隔符与大小写。
+  return path.relative(left, right) === '';
+}
+
 async function applyCommitMessage(root: string, message: string): Promise<boolean> {
   try {
     const extension = extensions.getExtension<GitExtensionExports>('vscode.git');
     if (extension != null) {
       const exports = extension.isActive ? extension.exports : await extension.activate();
       const api = exports.getAPI(1);
-      const repository = api.repositories.find(item => item.rootUri.fsPath === root);
+      const repository = api.repositories.find(item => isSamePath(item.rootUri.fsPath, root));
       if (repository != null) {
         repository.inputBox.value = message;
         try {
@@ -417,6 +422,7 @@ async function applyCommitMessage(root: string, message: string): Promise<boolea
         }
         return true;
       }
+      Logger.debug('applyCommitMessage.repository', `vscode.git 中未找到根目录为 ${root} 的仓库`);
     }
   } catch (error) {
     Logger.error('applyCommitMessage', error);
