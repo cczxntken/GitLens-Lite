@@ -103,8 +103,8 @@ Exit code: 0
 
 | 步骤 | 结果 |
 | --- | --- |
-| 查找并激活 `local.gitlens-lite` | 通过，返回 API 与版本 |
-| 命令注册 | `gitlens-lite.aiMergeBranch`、`gitlens-lite.createBranch`、`gitlens-lite.openAiCodeReviewSettings` 存在于注册命令列表 |
+| 查找并激活 `uncaha.gitlens-lite` | 通过，返回 API 与版本 |
+| 命令注册 | `gitlens-lite.aiMergeBranch`、`gitlens-lite.createBranch`、`gitlens-lite.openAiCodeReviewSettings`、`gitlens-lite.cancelGenerateCommitMessage` 存在于注册命令列表 |
 | `api.getRepositories()` | 发现 1 个仓库，当前分支 `main` |
 | 打开 `a.txt` | 成功 |
 | `api.getBlame(a.txt)` | 4 行，作者 `Test User`，≥2 个 hunk |
@@ -196,7 +196,7 @@ AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协�
 
 ## 7. 头像验证
 
-- 集成测试聚焦文件历史视图后，全局存储生成 `User/globalStorage/local.gitlens-lite/avatars/<md5>.png`，说明头像下载与磁盘缓存生效。
+- 集成测试聚焦文件历史视图后，全局存储生成 `User/globalStorage/uncaha.gitlens-lite/avatars/<md5>.png`，说明头像下载与磁盘缓存生效。
 - `docs/screenshots/annotations.png` 中文件历史、行历史两处均显示提交人头像；离线/下载失败时回退为同目录下的 `<md5>-initials.svg`。
 
 ## 8. 打包

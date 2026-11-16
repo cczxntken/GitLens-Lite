@@ -29,7 +29,7 @@ async function waitFor(predicate, timeoutMs, label) {
 }
 
 async function run() {
-  const extension = vscode.extensions.getExtension('local.gitlens-lite');
+  const extension = vscode.extensions.getExtension('uncaha.gitlens-lite');
   assert.ok(extension, '应能找到 GitLens Lite 扩展');
 
   const api = await extension.activate();
