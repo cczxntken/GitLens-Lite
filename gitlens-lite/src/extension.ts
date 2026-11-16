@@ -160,6 +160,7 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
   await commands.executeCommand('setContext', ContextKeys.enabled, Config.get(ConfigKeys.enabled, true));
   await commands.executeCommand('setContext', ContextKeys.hasRepository, GitService.repositories.length > 0);
   await commands.executeCommand('setContext', ContextKeys.activeGitFile, false);
+  await commands.executeCommand('setContext', ContextKeys.generatingCommitMessage, false);
 
   const packageJson = context.extension.packageJSON as { version?: string };
   const api: GitLensLiteApi = {

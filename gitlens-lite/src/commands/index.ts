@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import {
+  CancellationTokenSource,
   ProgressLocation,
   ThemeIcon,
   Uri,
@@ -14,7 +15,7 @@ import {
 } from 'vscode';
 import type { AnnotationsController } from '../annotations/annotationsController';
 import { Config } from '../config';
-import { Commands } from '../constants';
+import { Commands, ContextKeys } from '../constants';
 import { formatRelativeDate, truncateText } from '../git/formats';
 import type {
   GitBranch,
@@ -441,6 +442,18 @@ function refreshAll(services: CommandServices): void {
 }
 
 let services: CommandServices;
+// 生成期间 SCM 标题栏用同一个按钮位置切换为停止按钮，因此只允许存在一个进行中的生成任务。
+let commitMessageGeneration: CancellationTokenSource | undefined;
+
+function setCommitMessageGenerating(generating: boolean): void {
+  void commands.executeCommand('setContext', ContextKeys.generatingCommitMessage, generating);
+}
+
+function endCommitMessageGeneration(cancellation: CancellationTokenSource): void {
+  if (commitMessageGeneration !== cancellation) return;
+  commitMessageGeneration = undefined;
+  setCommitMessageGenerating(false);
+}
 
 async function openMergeConflicts(repository: GitRepository): Promise<boolean> {
   const state = await repository.getMergeState();
@@ -546,63 +559,89 @@ export function registerCommands(dependencies: CommandServices): Disposable {
 
   register(Commands.generateCommitMessage, async arg => {
     if (!ensureTrusted('使用 AI 生成提交信息')) return;
-    const args = readArgs(arg);
-    const repository = await requireRepository(args);
-    if (repository == null) return;
+    if (commitMessageGeneration != null) return;
 
-    const mergeState = await repository.getMergeState();
-    if (mergeState != null && mergeState.conflicts.length > 0) {
-      void window.showWarningMessage('GitLens Lite: 请先解决合并冲突，再生成提交信息。');
-      return;
-    }
-
-    const staged = await repository.getStagedChanges();
-    if (staged == null) {
-      void window.showInformationMessage('GitLens Lite: 请先在“更改”中暂存要提交的内容。');
-      return;
-    }
-
-    const settings = services.aiSettings.getSettings();
-    const config = services.aiSettings.getRuntimeConfig(settings);
-    if (config.error) {
-      const action = await window.showWarningMessage(`GitLens Lite: ${config.error}`, '打开 AI 设置');
-      if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
-      return;
-    }
-
-    const apiKey = await services.aiSettings.getApiKey(settings.provider);
-    if (apiKey == null) {
-      const action = await window.showWarningMessage(
-        `GitLens Lite: 尚未配置 ${config.definition.label} 的 API Key。`,
-        '打开 AI 设置',
-      );
-      if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
-      return;
-    }
+    // 从参数校验阶段即占用生成状态，避免快速重复点击并发启动多次请求。
+    const cancellation = new CancellationTokenSource();
+    commitMessageGeneration = cancellation;
 
     try {
-      const message = await window.withProgress(
-        {
-          location: ProgressLocation.SourceControl,
-          title: `GitLens Lite: 正在使用 ${config.definition.label} 生成提交信息…`,
-          cancellable: true,
-        },
-        async (_progress, token) => services.ai.generate(settings, config, apiKey, staged, token),
-      );
-      if (message == null || !message.trim()) return;
+      const args = readArgs(arg);
+      const repository = await requireRepository(args);
+      if (repository == null) return;
 
-      await applyCommitMessage(repository.root, message);
-      window.setStatusBarMessage('已生成提交信息', 3000);
-    } catch (error) {
-      if (error instanceof AiGenerationError && error.kind === 'cancelled') return;
-      Logger.error('generateCommitMessage', error);
-      const detail = error instanceof Error ? error.message : String(error);
-      const action = await window.showErrorMessage(
-        `GitLens Lite: 生成提交信息失败：${truncateText(detail, 500)}`,
-        '打开 AI 设置',
-      );
-      if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
+      const mergeState = await repository.getMergeState();
+      if (mergeState != null && mergeState.conflicts.length > 0) {
+        void window.showWarningMessage('GitLens Lite: 请先解决合并冲突，再生成提交信息。');
+        return;
+      }
+
+      const staged = await repository.getStagedChanges();
+      if (staged == null) {
+        void window.showInformationMessage('GitLens Lite: 请先在“更改”中暂存要提交的内容。');
+        return;
+      }
+
+      const settings = services.aiSettings.getSettings();
+      const config = services.aiSettings.getRuntimeConfig(settings);
+      if (config.error) {
+        const action = await window.showWarningMessage(`GitLens Lite: ${config.error}`, '打开 AI 设置');
+        if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
+        return;
+      }
+
+      const apiKey = await services.aiSettings.getApiKey(settings.provider);
+      if (apiKey == null) {
+        const action = await window.showWarningMessage(
+          `GitLens Lite: 尚未配置 ${config.definition.label} 的 API Key。`,
+          '打开 AI 设置',
+        );
+        if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
+        return;
+      }
+
+      try {
+        const message = await window.withProgress(
+          {
+            location: ProgressLocation.SourceControl,
+            title: `GitLens Lite: 正在使用 ${config.definition.label} 生成提交信息…`,
+            cancellable: false,
+          },
+          async () => {
+            setCommitMessageGenerating(true);
+            try {
+              return await services.ai.generate(settings, config, apiKey, staged, cancellation.token);
+            } finally {
+              // 请求结束立即恢复按钮，避免后续写入提交框或错误提示期间仍显示停止按钮。
+              endCommitMessageGeneration(cancellation);
+            }
+          },
+        );
+        if (!message.trim()) return;
+
+        await applyCommitMessage(repository.root, message);
+        window.setStatusBarMessage('已生成提交信息', 3000);
+      } catch (error) {
+        if (error instanceof AiGenerationError && error.kind === 'cancelled') {
+          window.setStatusBarMessage('已停止生成提交信息', 2000);
+          return;
+        }
+        Logger.error('generateCommitMessage', error);
+        const detail = error instanceof Error ? error.message : String(error);
+        const action = await window.showErrorMessage(
+          `GitLens Lite: 生成提交信息失败：${truncateText(detail, 500)}`,
+          '打开 AI 设置',
+        );
+        if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
+      }
+    } finally {
+      endCommitMessageGeneration(cancellation);
+      cancellation.dispose();
     }
+  });
+
+  register(Commands.cancelGenerateCommitMessage, () => {
+    commitMessageGeneration?.cancel();
   });
 
   register(Commands.showFileHistory, async arg => {

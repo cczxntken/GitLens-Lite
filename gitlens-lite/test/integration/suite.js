@@ -49,6 +49,10 @@ async function run() {
     registeredCommands.includes('gitlens-lite.openAiCodeReviewSettings'),
     '应注册 AI 代码评审设置命令',
   );
+  assert.ok(
+    registeredCommands.includes('gitlens-lite.cancelGenerateCommitMessage'),
+    '应注册停止生成提交信息命令',
+  );
 
   const repositories = await api.getRepositories();
   assert.equal(repositories.length, 1, '应发现一个 Git 仓库');

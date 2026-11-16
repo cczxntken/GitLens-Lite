@@ -384,7 +384,7 @@ activate()
   - `getMergeState` / `resolveConflict` / `stageConflict` / `commitMerge` / `abortMerge`：只读取或修改当前 `MERGE_HEAD` 状态；冲突解决使用 `--ours`/`--theirs` 与 `git add`，提交使用生成的合并消息。
   - `renameBranch` 先用 `check-ref-format --branch` 校验名称；`deleteBranch` 先用 `-d`，未完全合并时再询问是否 `-D`。
   - `fetch` 使用带进度通知的 `git fetch --all --prune`。
-  - `generateCommitMessage` 只发送已暂存 diff；未配置 API Key 时引导打开 AI 设置；生成结果写入原生 SCM 提交框。
+  - `generateCommitMessage` 只发送已暂存 diff；未配置 API Key 时引导打开 AI 设置；生成结果写入原生 SCM 提交框；生成期间通过 `gitlens-lite:generatingCommitMessage` 上下文把 SCM 标题栏 AI 按钮切换为停止按钮，再次点击取消请求，结束后恢复。
   - `openAiSettings` / `openAiReviewSettings` / `openAiCodeReviewSettings` 打开 AI 设置面板对应标签页；API Key 仅经 `SecretStorage` 写入 OS 钥匙串。
   - stash 通过集成终端执行，执行前确认。
 - 远程链接只生成并 `openExternal`，不访问令牌。

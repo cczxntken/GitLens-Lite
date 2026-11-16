@@ -36,6 +36,7 @@ export const Commands = {
   deleteBranch: 'gitlens-lite.deleteBranch',
   fetch: 'gitlens-lite.fetch',
   generateCommitMessage: 'gitlens-lite.generateCommitMessage',
+  cancelGenerateCommitMessage: 'gitlens-lite.cancelGenerateCommitMessage',
   openAiSettings: 'gitlens-lite.openAiSettings',
   openAiReviewSettings: 'gitlens-lite.openAiReviewSettings',
   openAiCodeReviewSettings: 'gitlens-lite.openAiCodeReviewSettings',
@@ -64,6 +65,7 @@ export const ViewIds = Object.values(Views);
 export const ContextKeys = {
   enabled: 'gitlens-lite:enabled',
   hasRepository: 'gitlens-lite:hasRepository',
+  generatingCommitMessage: 'gitlens-lite:generatingCommitMessage',
   activeGitFile: 'gitlens-lite:activeGitFile',
   fileBlame: 'gitlens-lite:fileBlame',
   heatmap: 'gitlens-lite:heatmap',
