@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { CancellationToken } from 'vscode';
+import { anthropicBody, anthropicHeaders, anthropicMessagesUrl, anthropicResponseContent } from '../ai/anthropic';
 import {
   buildMergeCommitPrompt,
   buildMergeResolutionPrompt,
@@ -12,6 +13,7 @@ import { AiGenerationError } from '../ai/errors';
 import {
   AiUserAgent,
   aiHttpErrorHint,
+  aiProviderProtocol,
   buildReasoningRequest,
   chatCompletionsUrl,
   type AiReasoningEffort,
@@ -117,29 +119,47 @@ export class AiMergeResolverService {
     }, RequestTimeout);
     const cancellation = token?.onCancellationRequested(() => controller.abort());
 
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-      'User-Agent': AiUserAgent,
-    };
-    if (settings.provider === 'opencodeGo') {
-      headers['x-opencode-session'] = this._sessionId;
+    const protocol = aiProviderProtocol(config.definition);
+    let headers: Record<string, string>;
+    if (protocol === 'anthropic') {
+      headers = anthropicHeaders(apiKey);
+    } else {
+      headers = {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        'User-Agent': AiUserAgent,
+      };
+      if (settings.provider === 'opencodeGo') {
+        headers['x-opencode-session'] = this._sessionId;
+      }
     }
 
+    const url = protocol === 'anthropic' ? anthropicMessagesUrl(config.baseUrl) : chatCompletionsUrl(config.baseUrl);
+    const body =
+      protocol === 'anthropic'
+        ? anthropicBody({
+            model: config.model,
+            system: prompt.system,
+            user: prompt.user,
+            effort: reasoningEffort,
+            stream: false,
+          })
+        : {
+            model: config.model,
+            messages: [
+              { role: 'system', content: prompt.system },
+              { role: 'user', content: prompt.user },
+            ],
+            stream: false,
+            ...buildReasoningRequest(settings.provider, reasoningEffort, false),
+          };
+
     try {
-      const response = await fetch(chatCompletionsUrl(config.baseUrl), {
+      const response = await fetch(url, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          model: config.model,
-          messages: [
-            { role: 'system', content: prompt.system },
-            { role: 'user', content: prompt.user },
-          ],
-          stream: false,
-          ...buildReasoningRequest(settings.provider, reasoningEffort, false),
-        }),
+        body: JSON.stringify(body),
         signal: controller.signal,
       });
 
@@ -153,14 +173,19 @@ export class AiMergeResolverService {
         );
       }
 
-      let data: ChatCompletionResponse;
-      try {
-        data = JSON.parse(text) as ChatCompletionResponse;
-      } catch {
-        throw new AiGenerationError(`无法解析 ${config.definition.label} 的响应。`, 'response');
+      let content: string | undefined;
+      if (protocol === 'anthropic') {
+        content = anthropicResponseContent(text)?.content;
+      } else {
+        let data: ChatCompletionResponse;
+        try {
+          data = JSON.parse(text) as ChatCompletionResponse;
+        } catch {
+          throw new AiGenerationError(`无法解析 ${config.definition.label} 的响应。`, 'response');
+        }
+        content = responseContent(data);
       }
 
-      const content = responseContent(data);
       if (content == null || !content.trim()) {
         throw new AiGenerationError(apiErrorMessage(text) || 'AI 返回了空内容。', 'response');
       }

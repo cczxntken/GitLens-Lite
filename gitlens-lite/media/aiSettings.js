@@ -148,7 +148,7 @@
     const effort = reasoningOptions.find(item => item[0] === generalDraft.reasoningEffort) || reasoningOptions[2];
 
     return `<div class="settings-card">
-        <div class="card-head"><h2>服务商</h2><span class="card-hint">OpenAI 兼容协议</span></div>
+        <div class="card-head"><h2>服务商</h2><span class="card-hint">OpenAI / Anthropic 协议</span></div>
         <label class="field">
           <span class="field-label">AI 厂商</span>
           <select id="general-provider" class="select-input">${providerOptions(generalDraft.provider)}</select>
@@ -157,7 +157,7 @@
         ${generalBaseUrlField(provider)}
         <label class="field">
           <span class="field-label">模型</span>
-          <input id="general-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(generalDraft.models[generalDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.defaultModel || '例如 gpt-4o-mini')}" />
+          <input id="general-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(generalDraft.models[generalDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.modelPlaceholder || '例如 gpt-4o-mini')}" />
           <span class="field-hint">模型名称可修改。默认值：<code>${escapeHtml(provider.defaultModel || '未设置')}</code></span>
         </label>
         <div class="field">
@@ -169,7 +169,7 @@
         <label class="field">
           <span class="field-label">思考程度</span>
           <select id="general-reasoning" class="select-input">${effortOptions}</select>
-          <span class="field-hint">${escapeHtml(effort[2])}。支持 reasoning_effort 的厂商会直接传递，其余厂商会写入提示词。</span>
+          <span class="field-hint">${escapeHtml(effort[2])}。OpenAI 兼容厂商按 reasoning_effort / enable_thinking 传递；Anthropic 兼容厂商传递 thinking.budget_tokens；其余厂商写入提示词。</span>
         </label>
       </div>
 
@@ -239,7 +239,7 @@
         ${baseUrlField(provider, data.review.baseUrls)}
         <label class="field">
           <span class="field-label">模型</span>
-          <input id="review-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(reviewDraft.models[reviewDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.defaultModel || '例如 gpt-4o-mini')}" />
+          <input id="review-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(reviewDraft.models[reviewDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.modelPlaceholder || '例如 gpt-4o-mini')}" />
           <span class="field-hint">用于合并可行性分析的模型。默认值：<code>${escapeHtml(provider.defaultModel || '未设置')}</code></span>
         </label>
         <div class="field">
@@ -303,7 +303,7 @@
         ${baseUrlField(provider, data.codeReview.baseUrls)}
         <label class="field">
           <span class="field-label">模型</span>
-          <input id="codeReview-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(codeReviewDraft.models[codeReviewDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.defaultModel || '例如 gpt-4o-mini')}" />
+          <input id="codeReview-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(codeReviewDraft.models[codeReviewDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.modelPlaceholder || '例如 gpt-4o-mini')}" />
           <span class="field-hint">用于分支差异代码评审的模型。默认值：<code>${escapeHtml(provider.defaultModel || '未设置')}</code></span>
         </label>
         <div class="field">

@@ -1,4 +1,12 @@
-export type AiProviderId = 'deepseek' | 'openai' | 'grok' | 'opencodeGo' | 'gemini' | 'qwen' | 'custom';
+export type AiProviderId =
+  | 'deepseek'
+  | 'openai'
+  | 'grok'
+  | 'opencodeGo'
+  | 'gemini'
+  | 'qwen'
+  | 'custom'
+  | 'customAnthropic';
 
 export type AiCommitFormat = 'conventional' | 'simple' | 'detailed' | 'custom';
 
@@ -15,6 +23,8 @@ export interface AiProviderDefinition {
   apiKeyUrl: string;
   editableBaseUrl?: boolean;
   baseUrlHint?: string;
+  protocol?: 'openai' | 'anthropic';
+  modelPlaceholder?: string;
 }
 
 export interface AiSettings {
@@ -44,7 +54,7 @@ export interface AiCodeReviewSettings {
   reasoningEffort: AiReasoningEffort;
 }
 
-export const AiUserAgent = 'gitlens-lite/1.20.1';
+export const AiUserAgent = 'gitlens-lite/1.21.1';
 
 const ProviderList: AiProviderDefinition[] = [
   {
@@ -91,12 +101,12 @@ const ProviderList: AiProviderDefinition[] = [
     id: 'qwen',
     label: '通义千问 (Qwen)',
     description: '阿里云百炼 DashScope，OpenAI 兼容端点',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    baseUrl: 'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1',
     defaultModel: 'qwen-plus',
     apiKeyUrl: 'https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key',
     editableBaseUrl: true,
     baseUrlHint:
-      '默认中国大陆（北京）按量付费端点。Token Plan（sk-sp- Key）用 https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1；Coding Plan 用 https://coding.dashscope.aliyuncs.com/v1；国际站用 https://dashscope-intl.aliyuncs.com/compatible-mode/v1；业务空间专属端点形如 https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1。请勿填写 /apps/anthropic/v1（Anthropic 协议端点，本扩展不支持）。API Key 与端点、计费方式绑定，必须配套使用。',
+      '默认千问AI平台 Token Plan 端点（sk-sp- Key）。按量付费 sk- Key 用 https://dashscope.aliyuncs.com/compatible-mode/v1；阿里云百炼站 Token Plan 用 https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1；Coding Plan 用 https://coding.dashscope.aliyuncs.com/v1；国际站用 https://dashscope-intl.aliyuncs.com/compatible-mode/v1。请勿填写 /apps/anthropic/v1（Anthropic 协议端点），如需该端点请改用「自定义（Anthropic 兼容）」。API Key 与端点、计费方式绑定，必须配套使用。',
   },
   {
     id: 'custom',
@@ -106,7 +116,21 @@ const ProviderList: AiProviderDefinition[] = [
     defaultModel: '',
     apiKeyUrl: '',
     editableBaseUrl: true,
+    modelPlaceholder: '例如 gpt-4o-mini',
     baseUrlHint: '兼容 OpenAI 的 /chat/completions 地址，扩展会自动补全。',
+  },
+  {
+    id: 'customAnthropic',
+    label: '自定义（Anthropic 兼容）',
+    description: '兼容 /v1/messages 的 Anthropic 协议服务',
+    baseUrl: '',
+    defaultModel: '',
+    apiKeyUrl: '',
+    editableBaseUrl: true,
+    protocol: 'anthropic',
+    modelPlaceholder: '例如 claude-sonnet-4-5',
+    baseUrlHint:
+      '填写服务根地址（如 https://api.anthropic.com）或 /v1 结尾地址，扩展会补全 /v1/messages；也可直接填完整的 /messages 端点，例如千问 Token Plan：https://token-plan.maas.qianwenaiapi.com/apps/anthropic。鉴权使用 x-api-key 头与 anthropic-version: 2023-06-01。',
   },
 ];
 
@@ -366,13 +390,25 @@ export interface AiRuntimeConfig {
 }
 
 const AnthropicEndpointPattern = /\/apps\/anthropic(?:\/v1)?(?:\/messages)?\/?$/i;
+const OpenAiEndpointPattern = /\/compatible-mode\/v1|\/chat\/completions\/?$/i;
 
-/** 识别 Anthropic 兼容端点：本扩展只发 OpenAI 兼容 /chat/completions，无法与之通信。 */
-export function baseUrlProtocolError(baseUrl: string): string | undefined {
+export function aiProviderProtocol(definition: AiProviderDefinition): 'openai' | 'anthropic' {
+  return definition.protocol ?? 'openai';
+}
+
+/** 按服务商协议双向校验 Base URL：OpenAI 协议拒绝 Anthropic 端点，反之亦然。 */
+export function baseUrlProtocolError(provider: AiProviderId, baseUrl: string): string | undefined {
+  const definition = getAiProvider(provider);
   const trimmed = baseUrl.trim();
+
+  if (aiProviderProtocol(definition) === 'anthropic') {
+    if (!OpenAiEndpointPattern.test(trimmed)) return undefined;
+    return '该地址是 OpenAI 兼容端点，当前服务商使用 Anthropic 协议（/v1/messages）。请填写服务根地址或 /v1 结尾地址，或改用 OpenAI 兼容的服务商。';
+  }
+
   if (!AnthropicEndpointPattern.test(trimmed)) return undefined;
   const suggested = trimmed.replace(AnthropicEndpointPattern, '/compatible-mode/v1');
-  return `该 Base URL 是 Anthropic 兼容端点（只提供 /v1/messages），本扩展只支持 OpenAI 兼容端点。请改为 ${suggested}（Token Plan 也可用 https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1）。`;
+  return `该 Base URL 是 Anthropic 兼容端点（只提供 /v1/messages），本扩展的 OpenAI 兼容服务商只支持 /chat/completions。请改为 ${suggested}（Token Plan 也可用 https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1）。若确实要调用 Anthropic 兼容服务，请改用「自定义（Anthropic 兼容）」。`;
 }
 
 export function resolveAiProviderConfig(
@@ -386,7 +422,7 @@ export function resolveAiProviderConfig(
   const model = (models[provider] || definition.defaultModel).trim();
 
   let error: string | undefined;
-  const protocolError = baseUrlProtocolError(baseUrl);
+  const protocolError = baseUrlProtocolError(provider, baseUrl);
   if (!baseUrl) {
     error = `请填写 ${definition.label} 的 Base URL。`;
   } else if (protocolError) {
@@ -455,10 +491,19 @@ export function chatCompletionsUrl(baseUrl: string): string {
 export function aiHttpErrorHint(provider: AiProviderId, baseUrl: string, status: number): string {
   if (provider === 'qwen') {
     if (status === 401 || status === 403) {
-      return `鉴权失败，通常不是 Key 写错而是 Base URL 与 API Key 不配套（当前端点 ${baseUrl}）。按量付费 sk- Key 用 https://dashscope.aliyuncs.com/compatible-mode/v1；Token Plan sk-sp- Key 用 https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1；Coding Plan 用 https://coding.dashscope.aliyuncs.com/v1；国际站用 https://dashscope-intl.aliyuncs.com/compatible-mode/v1。`;
+      return `鉴权失败，通常不是 Key 写错而是 Base URL 与 API Key 不配套（当前端点 ${baseUrl}）。Token Plan sk-sp- Key 用 https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1；阿里云百炼站 Token Plan 用 https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1；按量付费 sk- Key 用 https://dashscope.aliyuncs.com/compatible-mode/v1；Coding Plan 用 https://coding.dashscope.aliyuncs.com/v1；国际站用 https://dashscope-intl.aliyuncs.com/compatible-mode/v1。`;
     }
     if (status === 404) {
       return `请求路径不存在（当前端点 ${baseUrl}）。请确认 Base URL 以 /compatible-mode/v1 结尾，不要填 Anthropic 兼容端点 /apps/anthropic/v1。`;
+    }
+    return '';
+  }
+  if (provider === 'customAnthropic') {
+    if (status === 401 || status === 403) {
+      return `鉴权失败（当前端点 ${baseUrl}）。Anthropic 兼容端点使用 x-api-key + anthropic-version: 2023-06-01，请确认 Key 与端点配套，且不要混用 OpenAI 协议的 Base URL。`;
+    }
+    if (status === 404) {
+      return `请求路径不存在（当前端点 ${baseUrl}）。Anthropic 兼容端点形如 https://host/v1/messages，请填写服务根地址或 /v1 结尾地址。`;
     }
     return '';
   }

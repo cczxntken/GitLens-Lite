@@ -270,13 +270,15 @@ activate()
   - Grok `https://api.x.ai/v1` / `grok-4.7`
   - OpenCode Go `https://opencode.ai/inference/go/v1` / `glm-5.3-flash`
   - Gemini `https://generativelanguage.googleapis.com/v1beta/openai` / `gemini-3-flash`
-  - 通义千问 (Qwen) `https://dashscope.aliyuncs.com/compatible-mode/v1` / `qwen-plus`（阿里云百炼 DashScope，OpenAI 兼容端点）
+  - 通义千问 (Qwen) `https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1` / `qwen-plus`（千问AI平台 Token Plan（`sk-sp-`）默认端点，OpenAI 兼容；按量付费 `sk-` Key 使用 `https://dashscope.aliyuncs.com/compatible-mode/v1`）
   - 自定义 OpenAI 兼容 Base URL / 模型
-- `AiProviderId` 取值为 `deepseek | openai | grok | opencodeGo | gemini | qwen | custom`。Qwen 的 API Key 在 `https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key` 获取，`sk-` 开头，认证头为 `Authorization: Bearer <key>`。
-- Base URL 按服务商分别配置：`AiSettings.baseUrls` 为 `Record<AiProviderId, string>`，空值表示使用厂商默认端点（历史迁移：原单字段 `customBaseUrl` 已由 `baseUrls` 取代，旧值迁移为 `custom` 条目）。仅 Qwen 与「自定义（OpenAI 兼容）」可在设置页编辑 Base URL，其余厂商使用固定端点。
-- Qwen 端点按场景区分（抓取时间 2026-11-27）：按量付费（`sk-` Key）走 `https://dashscope.aliyuncs.com/compatible-mode/v1`（默认值，中国大陆）或千问AI平台站 `https://maas.qianwenaiapi.com/compatible-mode/v1`；Token Plan（`sk-sp-` Key）走 `https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1`（千问AI平台站）或 `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`（阿里云百炼站）；Coding Plan 走 `https://coding.dashscope.aliyuncs.com/v1`；国际站（新加坡）为 `https://dashscope-intl.aliyuncs.com/compatible-mode/v1`；业务空间专属端点形如 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`。
+  - 自定义（Anthropic 兼容）Base URL / 模型（兼容 `/v1/messages` 的 Anthropic Messages 协议服务，均可由用户填写）
+- `AiProviderId` 取值为 `deepseek | openai | grok | opencodeGo | gemini | qwen | custom | customAnthropic`。Qwen 的 API Key 在 `https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key` 获取，`sk-` 开头，认证头为 `Authorization: Bearer <key>`。
+- Base URL 按服务商分别配置：`AiSettings.baseUrls` 为 `Record<AiProviderId, string>`，空值表示使用厂商默认端点（历史迁移：原单字段 `customBaseUrl` 已由 `baseUrls` 取代，旧值迁移为 `custom` 条目）。仅 Qwen、「自定义（OpenAI 兼容）」与「自定义（Anthropic 兼容）」可在设置页编辑 Base URL，其余厂商使用固定端点。
+- 协议层：`AiProviderDefinition.protocol` 标记服务商协议（缺省 `openai`，`customAnthropic` 为 `anthropic`）。Anthropic 协议由 `src/ai/anthropic.ts` 提供 `anthropicMessagesUrl`（补全 `<base>/v1/messages`，Base URL 可填根地址、`/v1` 结尾或完整 `/messages` 端点）、`anthropicHeaders`（`x-api-key` + `anthropic-version: 2023-06-01` + `content-type: application/json`）、`anthropicBody`（`{ model, max_tokens: 8192, system, messages, stream, thinking? }`）、`anthropicResponseContent`（非流式取 `content[].type === 'text'` 拼接正文、`type === 'thinking'` 作为思考过程）与 `anthropicStreamEvent`（流式取 `content_block_delta` 的 `text_delta` / `thinking_delta`，`message_stop` 结束，无 `[DONE]` 帧）。流式聊天、提交信息生成与合并冲突解决三处请求点按 `protocol` 分支，OpenAI 兼容链路行为不变。
+- Qwen 端点按场景区分（抓取时间 2026-11-27）：Token Plan（`sk-sp-` Key）默认走 `https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1`（千问AI平台站，默认值）或 `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`（阿里云百炼站）；按量付费（`sk-` Key）走 `https://dashscope.aliyuncs.com/compatible-mode/v1`（中国大陆）或千问AI平台站 `https://maas.qianwenaiapi.com/compatible-mode/v1`；Coding Plan 走 `https://coding.dashscope.aliyuncs.com/v1`；国际站（新加坡）为 `https://dashscope-intl.aliyuncs.com/compatible-mode/v1`；业务空间专属端点形如 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`。
 - Qwen 的 API Key 与地域、计费方式（按量计费 / Token Plan / Coding Plan）绑定，Base URL 必须与 Key 配套，跨地域或跨套餐使用会返回 401。
-- 端点协议校验：本扩展只发送 OpenAI 兼容请求（`POST <baseUrl>/chat/completions` + `Authorization: Bearer <key>`）。`resolveAiProviderConfig` 通过 `baseUrlProtocolError` / `AnthropicEndpointPattern`（`/\/apps\/anthropic(?:\/v1)?(?:\/messages)?\/?$/`）校验端点协议，Base URL 以 `/apps/anthropic`（可带 `/v1`、`/messages`）结尾时直接返回 error（保存被拦截），并给出替换建议 `.../compatible-mode/v1`——Anthropic 兼容端点只提供 `/v1/messages`，供 `@ai-sdk/anthropic` 一类客户端使用，本扩展填入必然失败。`aiHttpErrorHint` 对 Qwen 的 401/403 输出“当前端点 + 各套餐应使用的端点”的诊断提示（`401 Incorrect API key provided` 多为 Key 与端点不配套，`401 InvalidApiKey` 多为误用其他套餐的 Key），404 多为路径错误。
+- 端点协议校验（按协议双向校验）：OpenAI 协议服务商（`deepseek`/`openai`/`grok`/`opencodeGo`/`gemini`/`qwen`/`custom`）只发送 `POST <baseUrl>/chat/completions` + `Authorization: Bearer <key>`，`resolveAiProviderConfig` 通过 `baseUrlProtocolError` / `AnthropicEndpointPattern`（`/\/apps\/anthropic(?:\/v1)?(?:\/messages)?\/?$/`）校验：Base URL 以 `/apps/anthropic`（可带 `/v1`、`/messages`）结尾时直接返回 error（保存被拦截），并提示改为 `.../compatible-mode/v1`，或改用「自定义（Anthropic 兼容）」服务商——Anthropic 兼容端点只提供 `/v1/messages`，OpenAI 协议填入必然失败。反向同理，Anthropic 协议服务商（`customAnthropic`）填写以 `/compatible-mode/v1` 或 `/chat/completions` 结尾的地址同样被拦截并给出对向提示。`aiHttpErrorHint` 对 Qwen 的 401/403 输出“当前端点 + 各套餐应使用的端点”的诊断提示（`401 Incorrect API key provided` 多为 Key 与端点不配套，`401 InvalidApiKey` 多为误用其他套餐的 Key），404 多为路径错误。
 - 非敏感设置写入 `globalState`（提交设置 `gitlens-lite.ai.settings`、审核设置 `gitlens-lite.ai.review`、代码评审设置 `gitlens-lite.ai.codeReview` 三份独立存储）；API Key 通过 `context.secrets`（VS Code SecretStorage）保存，由操作系统钥匙串保护，不写入 `settings.json`、不写入 globalState、不返回 Webview。
 - 提交、合并审核与代码评审的思考程度分别存储；分析请求使用审核设置的 `reasoningEffort`，代码评审使用代码评审设置的 `reasoningEffort`，提交请求使用提交设置的 `reasoningEffort`；AI 合并的冲突解决与合并提交信息共用审核设置的模型/密钥/语言/思考程度，冲突解决另外使用审核规范。
 - 思考程度 `none/low/medium/high/max` 映射：
@@ -285,7 +287,8 @@ activate()
   - Grok：`max` 映射 `xhigh`，`none` 映射 `low`（不可完全关闭）；
   - OpenCode Go：`max` 映射 `high`；
   - 通义千问 (Qwen)：不使用 `reasoning_effort`，改传 `enable_thinking`（`none` → `false`，其余 → `true`）；`enable_thinking` 仅在流式请求中发送（`buildReasoningRequest(provider, effort, stream)` 的 `stream` 参数为 `true`）；非流式的提交信息请求与合并冲突解决请求不发送该参数，因为百炼 thinking 模式依赖流式输出，非流式带 `enable_thinking` 会触发 `InvalidParameter`（400）；
-  - Gemini/自定义：写入提示词，不强制传参。
+  - 自定义（Anthropic 兼容）：不使用 `reasoning_effort`，改传 `thinking: { type: 'enabled', budget_tokens }`；`none` 不发送 `thinking`，`low/medium/high/max` 依次为 `1024/2048/4096/6144`（均小于 `max_tokens: 8192`）；启用 thinking 时不发送 `temperature`；
+  - Gemini/自定义（OpenAI 兼容）：写入提示词，不强制传参。
 - SCM“更改”标题栏通过 `scm/title` 菜单贡献 `$(sparkle)` 按钮；文件历史/行历史视图通过稳定的 `view/title` 菜单贡献 `$(settings-gear)` 按钮。生成结果通过内置 Git 扩展 API 写入 `Repository.inputBox.value`，不可用时回退剪贴板。
 - 视图并入 SCM 侧边栏后不再有独立活动栏容器；设置齿轮位于文件历史/行历史视图标题栏（未使用 `viewContainer/title` 提议 API）。
 
@@ -296,7 +299,7 @@ activate()
   - merge-base、target...source 的领先/落后；
   - `git merge-tree --write-tree --name-only --no-messages` 的无侵入冲突预检；
   - 当前分支最多 30 条提交、源/目标 `diff --stat`、当前分支 diff（提示词内限制 50,000 字符）、工作区更改数量。
-- 合并分析与代码评审共用 `streamAiChat`（`src/services/aiChat.ts`）请求 OpenAI 兼容 `/chat/completions` 的 SSE 流：
+- 合并分析与代码评审共用 `streamAiChat`（`src/services/aiChat.ts`）请求 SSE 流，按服务商 `protocol` 分支：OpenAI 兼容走 `POST <baseUrl>/chat/completions`，Anthropic 兼容走 `POST <base>/v1/messages`：
   - 解析 `delta.content` 与可选 `delta.reasoning_content`；非 `text/event-stream` 响应按普通 JSON 兼容；
   - 请求超时 180 秒，支持 CancellationToken 取消；错误类型统一为 `AiGenerationError`；
   - 合并分析结果使用 `结论：安全 | 需注意 | 高风险` 解析为 verdict；代码评审结果使用 `结论：通过 | 需修改 | 高风险`。
@@ -433,7 +436,7 @@ activate()
 - 分支详情只列出提交记录，不提供提交图或分支间文件 diff；远程分支不提供重命名/删除。
 - 合并冲突处理依赖 `MERGE_HEAD`，未覆盖 rebase/cherry-pick 冲突；三方合并编辑器依赖内置 Git 扩展，不可用时回退为打开文件手动编辑。
 - 提交合并时使用 `git commit -m`，尊重用户 Git 钩子与签名配置；钩子失败会保留合并状态并显示错误。
-- AI 生成只读取已暂存改动；模型名称随厂商更新可能需要手动调整，自定义服务必须兼容 OpenAI `/chat/completions`。
+- AI 生成只读取已暂存改动；模型名称随厂商更新可能需要手动调整，自定义（OpenAI 兼容）服务必须兼容 `/chat/completions`，自定义（Anthropic 兼容）服务必须兼容 `/v1/messages`。
 - 合并分析依赖 `git merge-tree --write-tree`（Git 2.38+），只覆盖 merge 场景，不覆盖 rebase/cherry-pick；流式思考过程仅在厂商返回可读 `reasoning_content` 时显示。
 - AI 合并固定使用 `--no-ff`，可快进场景也会产生合并提交；无法解析的标准冲突块、超大文本、非 UTF-8、二进制/模型资源不做自动合并，必须由用户选择版本。
 - AI 合并逐文件、逐块请求模型，冲突文件很多时耗时会线性增长；每个请求超时 180 秒，可通过面板停止。

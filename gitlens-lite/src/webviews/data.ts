@@ -391,6 +391,7 @@ export interface AiSettingsPanelPayload {
     apiKeyUrl: string;
     editableBaseUrl?: boolean;
     baseUrlHint?: string;
+    modelPlaceholder?: string;
   }>;
   general: {
     settings: AiSettings;
@@ -432,6 +433,7 @@ export async function createAiSettingsPayload(
       apiKeyUrl: provider.apiKeyUrl,
       editableBaseUrl: provider.editableBaseUrl,
       baseUrlHint: provider.baseUrlHint,
+      modelPlaceholder: provider.modelPlaceholder,
     })),
     general: { settings: general, apiKeyStates },
     review: { settings: review, apiKeyStates, baseUrls: general.baseUrls },

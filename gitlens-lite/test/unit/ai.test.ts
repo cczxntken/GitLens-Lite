@@ -36,6 +36,7 @@ import {
   parseMergeResolutionResponse,
 } from '../../src/ai/mergeResolution';
 import { AiGenerationError } from '../../src/ai/errors';
+import { streamAiChat } from '../../src/services/aiChat';
 import { AiCommitMessageService } from '../../src/services/aiCommitMessage';
 import { AiCodeReviewService } from '../../src/services/aiCodeReview';
 import { AiFollowUpService } from '../../src/services/aiFollowUp';
@@ -61,17 +62,34 @@ function customSettings(baseUrl: string): AiSettings {
   return settings;
 }
 
+function anthropicSettings(baseUrl: string): AiSettings {
+  const settings = normalizeAiSettings(undefined);
+  settings.provider = 'customAnthropic';
+  settings.baseUrls.customAnthropic = baseUrl;
+  settings.models.customAnthropic = 'claude-sonnet-4-5';
+  settings.language = 'zh-CN';
+  return settings;
+}
+
 async function listen(handler: (request: IncomingMessage, response: ServerResponse) => void): Promise<{
   baseUrl: string;
   close: () => Promise<void>;
 }> {
-  const server = createServer(handler);
+  // 关闭 keep-alive：临时端口会被后续用例复用，池化连接命中已关闭的 socket 会让 fetch 偶发 ECONNRESET
+  const server = createServer((request, response) => {
+    response.setHeader('Connection', 'close');
+    handler(request, response);
+  });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   if (address == null || typeof address === 'string') throw new Error('无法获取测试端口');
   return {
     baseUrl: `http://127.0.0.1:${address.port}`,
-    close: () => new Promise(resolve => server.close(() => resolve())),
+    close: () =>
+      new Promise(resolve => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
   };
 }
 
@@ -85,17 +103,17 @@ test('normalizeAiSettings 提供默认厂商、模型、格式与思考程度', 
   assert.equal(settings.reasoningEffort, 'medium');
 });
 
-test('通义千问使用阿里云百炼默认端点与默认模型', () => {
+test('通义千问使用 Token Plan 默认端点与默认模型', () => {
   assert.equal(defaultAiSettings().models.qwen, 'qwen-plus');
 
   const qwen = getAiProvider('qwen');
-  assert.equal(qwen.baseUrl, 'https://dashscope.aliyuncs.com/compatible-mode/v1');
+  assert.equal(qwen.baseUrl, 'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1');
   assert.equal(qwen.editableBaseUrl, true);
 
   const models = defaultAiSettings().models;
   const fallback = resolveAiProviderConfig('qwen', models, {});
   assert.equal(fallback.error, undefined);
-  assert.equal(fallback.baseUrl, 'https://dashscope.aliyuncs.com/compatible-mode/v1');
+  assert.equal(fallback.baseUrl, 'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1');
   assert.equal(fallback.model, 'qwen-plus');
 
   const override = resolveAiProviderConfig('qwen', models, {
@@ -108,12 +126,13 @@ test('通义千问使用阿里云百炼默认端点与默认模型', () => {
 test('baseUrls 缺省时覆盖全部厂商且为空字符串', () => {
   const settings = normalizeAiSettings({});
   const ids = Object.keys(settings.baseUrls) as AiProviderId[];
-  assert.equal(ids.length, 7);
+  assert.equal(ids.length, 8);
   for (const id of ids) {
     assert.equal(settings.baseUrls[id], '');
   }
   assert.equal(settings.baseUrls.qwen, '');
   assert.equal(settings.baseUrls.custom, '');
+  assert.equal(settings.baseUrls.customAnthropic, '');
 });
 
 test('旧版 customBaseUrl 迁移到 custom 槽位且保持原值', () => {
@@ -289,15 +308,36 @@ test('代码评审结论解析与标签', () => {
 });
 
 test('Anthropic 兼容端点被识别并给出 OpenAI 兼容端点建议', () => {
-  const anthropic = baseUrlProtocolError('https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1');
+  const anthropic = baseUrlProtocolError('qwen', 'https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1');
   assert.ok(anthropic != null);
   assert.match(anthropic!, /https:\/\/token-plan\.maas\.qianwenaiapi\.com\/compatible-mode\/v1/);
   assert.match(anthropic!, /Anthropic 兼容端点/);
+  assert.match(anthropic!, /自定义（Anthropic 兼容）/);
 
-  assert.ok(baseUrlProtocolError('https://token-plan.maas.qianwenaiapi.com/apps/anthropic') != null);
-  assert.ok(baseUrlProtocolError('https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1/messages') != null);
-  assert.equal(baseUrlProtocolError('https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1'), undefined);
-  assert.equal(baseUrlProtocolError('https://dashscope.aliyuncs.com/compatible-mode/v1'), undefined);
+  assert.ok(baseUrlProtocolError('qwen', 'https://token-plan.maas.qianwenaiapi.com/apps/anthropic') != null);
+  assert.ok(
+    baseUrlProtocolError('qwen', 'https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1/messages') != null,
+  );
+  assert.ok(baseUrlProtocolError('custom', 'https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1') != null);
+  assert.equal(
+    baseUrlProtocolError('qwen', 'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1'),
+    undefined,
+  );
+  assert.equal(baseUrlProtocolError('qwen', 'https://dashscope.aliyuncs.com/compatible-mode/v1'), undefined);
+});
+
+test('Anthropic 协议服务商反向拒绝 OpenAI 兼容端点', () => {
+  const conflict = baseUrlProtocolError('customAnthropic', 'https://x.example.com/compatible-mode/v1');
+  assert.ok(conflict != null);
+  assert.match(conflict!, /OpenAI 兼容端点/);
+  assert.match(conflict!, /\/v1\/messages/);
+
+  assert.ok(baseUrlProtocolError('customAnthropic', 'https://x.example.com/v1/chat/completions') != null);
+  assert.equal(baseUrlProtocolError('customAnthropic', 'https://api.anthropic.com'), undefined);
+  assert.equal(
+    baseUrlProtocolError('customAnthropic', 'https://token-plan.maas.qianwenaiapi.com/apps/anthropic'),
+    undefined,
+  );
 });
 
 test('resolveAiProviderConfig 拦截 Anthropic 兼容端点且不再发请求', () => {
@@ -324,6 +364,21 @@ test('HTTP 错误提示按厂商与状态码给出端点诊断', () => {
   assert.equal(aiHttpErrorHint('qwen', baseUrl, 500), '');
   assert.equal(aiHttpErrorHint('openai', baseUrl, 401), '请检查 API Key 与权限。');
   assert.equal(aiHttpErrorHint('openai', baseUrl, 500), '');
+});
+
+test('Anthropic 协议服务商的 HTTP 错误提示指向 x-api-key 与 /v1/messages', () => {
+  const baseUrl = 'https://api.anthropic.com';
+  const unauthorized = aiHttpErrorHint('customAnthropic', baseUrl, 401);
+  assert.ok(unauthorized.includes(baseUrl));
+  assert.match(unauthorized, /x-api-key/);
+  assert.match(unauthorized, /anthropic-version: 2023-06-01/);
+  assert.equal(aiHttpErrorHint('customAnthropic', baseUrl, 403), unauthorized);
+
+  const notFound = aiHttpErrorHint('customAnthropic', baseUrl, 404);
+  assert.ok(notFound.includes(baseUrl));
+  assert.match(notFound, /\/v1\/messages/);
+
+  assert.equal(aiHttpErrorHint('customAnthropic', baseUrl, 500), '');
 });
 
 test('思考程度映射到厂商参数', () => {
@@ -850,6 +905,49 @@ test('AiMergeResolverService 解析冲突结果并生成合并提交信息', asy
   }
 });
 
+test('AiMergeResolverService 按 Anthropic 协议解析冲突结果', async () => {
+  let body: { system?: string; stream?: boolean; messages?: Array<{ role: string; content: string }> } | undefined;
+  const server = await listen((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    request.on('end', () => {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(
+        JSON.stringify({
+          content: [{ type: 'text', text: '===AI-MERGE-BLOCK 1===\nmerged content\n===AI-MERGE-END 1===' }],
+        }),
+      );
+    });
+  });
+
+  try {
+    const settings = defaultAiReviewSettings();
+    settings.provider = 'customAnthropic';
+    settings.models.customAnthropic = 'claude-sonnet-4-5';
+    settings.rules = '保留公共接口。';
+    const config = resolveAiProviderConfig('customAnthropic', settings.models, {
+      customAnthropic: server.baseUrl,
+    });
+    const parsed = parseMergeConflictFile('<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> f\n');
+    assert.ok(parsed != null);
+
+    const resolutions = await new AiMergeResolverService().resolveConflicts(settings, 'medium', config, 'sk-test', {
+      path: 'src/a.ts',
+      targetBranch: 'main',
+      sourceBranch: 'feature',
+      parsed: parsed!,
+    });
+    assert.deepEqual(resolutions, ['merged content']);
+    assert.equal(body?.stream, false);
+    assert.match(body?.system ?? '', /保留公共接口/);
+    assert.equal(body?.messages?.length, 1);
+    assert.equal(body?.messages?.[0]?.role, 'user');
+  } finally {
+    await server.close();
+  }
+});
+
 test('追问提示词包含结论、历史与当前问题', () => {
   const prompt = buildFollowUpPrompt(
     {
@@ -913,6 +1011,197 @@ test('AiFollowUpService 流式返回追问回答', async () => {
     assert.equal(chunks.join(''), answer);
     assert.equal(body?.model, 'follow-up-model');
     assert.equal(body?.stream, true);
+  } finally {
+    await server.close();
+  }
+});
+
+test('AiCommitMessageService 按 Anthropic 协议请求 /v1/messages 并取出 text 块', async () => {
+  let path = '';
+  let apiKeyHeader = '';
+  let versionHeader = '';
+  let authorization: string | undefined;
+  let body:
+    | {
+        model?: string;
+        max_tokens?: number;
+        system?: string;
+        stream?: boolean;
+        thinking?: unknown;
+        messages?: Array<{ role: string; content: string }>;
+      }
+    | undefined;
+  const server = await listen((request, response) => {
+    path = request.url ?? '';
+    apiKeyHeader = String(request.headers['x-api-key'] ?? '');
+    versionHeader = String(request.headers['anthropic-version'] ?? '');
+    authorization = request.headers.authorization;
+    const chunks: Buffer[] = [];
+    request.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    request.on('end', () => {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(
+        JSON.stringify({
+          content: [
+            { type: 'thinking', thinking: '先看暂存差异。' },
+            { type: 'text', text: 'feat(ai): 新增 Anthropic 服务商' },
+          ],
+          stop_reason: 'end_turn',
+        }),
+      );
+    });
+  });
+
+  try {
+    const settings = anthropicSettings(server.baseUrl);
+    const config = resolveAiRuntimeConfig(settings);
+    assert.equal(config.error, undefined);
+
+    const message = await new AiCommitMessageService().generate(settings, config, 'test-key', staged);
+    // thinking 块不进入提交信息，只取 text 块
+    assert.equal(message, 'feat(ai): 新增 Anthropic 服务商');
+    assert.equal(path, '/v1/messages');
+    assert.equal(apiKeyHeader, 'test-key');
+    assert.equal(versionHeader, '2023-06-01');
+    assert.equal(authorization, undefined);
+    assert.equal(body?.model, 'claude-sonnet-4-5');
+    assert.equal(body?.max_tokens, 8192);
+    assert.equal(body?.stream, false);
+    assert.deepEqual(body?.thinking, { type: 'enabled', budget_tokens: 2048 });
+    assert.match(body?.system ?? '', /Simplified Chinese/);
+    assert.equal(body?.messages?.length, 1);
+    assert.equal(body?.messages?.[0]?.role, 'user');
+  } finally {
+    await server.close();
+  }
+});
+
+test('streamAiChat 解析 Anthropic SSE 的文本与思考增量', async () => {
+  let path = '';
+  let accept = '';
+  let body:
+    | {
+        stream?: boolean;
+        max_tokens?: number;
+        thinking?: { type: string; budget_tokens: number };
+        messages?: Array<{ role: string; content: string }>;
+      }
+    | undefined;
+  const server = await listen((request, response) => {
+    path = request.url ?? '';
+    accept = String(request.headers.accept ?? '');
+    const chunks: Buffer[] = [];
+    request.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    request.on('end', () => {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.write(
+        `event: message_start\ndata: ${JSON.stringify({ type: 'message_start', message: { id: 'msg_1' } })}\n\n`,
+      );
+      response.write(
+        `event: content_block_delta\ndata: ${JSON.stringify({
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'thinking_delta', thinking: '先看差异。' },
+        })}\n\n`,
+      );
+      response.write(
+        `event: content_block_delta\ndata: ${JSON.stringify({
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'text_delta', text: 'feat: 新增' },
+        })}\n\n`,
+      );
+      response.write(
+        `event: content_block_delta\ndata: ${JSON.stringify({
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'text_delta', text: ' Anthropic 服务商' },
+        })}\n\n`,
+      );
+      response.end(`event: message_stop\ndata: ${JSON.stringify({ type: 'message_stop' })}\n\n`);
+    });
+  });
+
+  try {
+    const config = resolveAiRuntimeConfig(anthropicSettings(server.baseUrl));
+    const chunks: string[] = [];
+    const reasoningChunks: string[] = [];
+    const result = await streamAiChat(
+      {
+        provider: 'customAnthropic',
+        config,
+        apiKey: 'test-key',
+        sessionId: 'session-1',
+        reasoningEffort: 'high',
+        prompt: { system: 'system prompt', user: 'user prompt' },
+        timeoutMs: 10_000,
+      },
+      {
+        cancelled: '已取消。',
+        timeout: seconds => `超时（${seconds} 秒）。`,
+        empty: 'AI 返回了空回答。',
+        reasoningOnly: '模型只返回了思考过程。',
+      },
+      { onChunk: text => chunks.push(text), onReasoning: text => reasoningChunks.push(text) },
+    );
+
+    assert.equal(result.content, 'feat: 新增 Anthropic 服务商');
+    assert.equal(result.reasoning, '先看差异。');
+    assert.equal(chunks.join(''), result.content);
+    assert.equal(reasoningChunks.join(''), result.reasoning);
+    assert.equal(path, '/v1/messages');
+    assert.equal(accept, 'text/event-stream, application/json');
+    assert.equal(body?.stream, true);
+    assert.equal(body?.max_tokens, 8192);
+    assert.deepEqual(body?.thinking, { type: 'enabled', budget_tokens: 4096 });
+    assert.equal(body?.messages?.length, 1);
+  } finally {
+    await server.close();
+  }
+});
+
+test('streamAiChat 将 Anthropic 流式 error 事件抛为未被包装的 AiGenerationError', async () => {
+  const server = await listen((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.write(
+      `event: error\ndata: ${JSON.stringify({
+        type: 'error',
+        error: { type: 'overloaded_error', message: '服务已过载' },
+      })}\n\n`,
+    );
+    response.end();
+  });
+
+  try {
+    const config = resolveAiRuntimeConfig(anthropicSettings(server.baseUrl));
+    await assert.rejects(
+      () =>
+        streamAiChat(
+          {
+            provider: 'customAnthropic',
+            config,
+            apiKey: 'test-key',
+            sessionId: 'session-1',
+            reasoningEffort: 'none',
+            prompt: { system: 'system prompt', user: 'user prompt' },
+            timeoutMs: 10_000,
+          },
+          {
+            cancelled: '已取消。',
+            timeout: seconds => `超时（${seconds} 秒）。`,
+            empty: 'AI 返回了空回答。',
+            reasoningOnly: '模型只返回了思考过程。',
+          },
+          {},
+        ),
+      (error: unknown) =>
+        error instanceof AiGenerationError &&
+        error.kind === 'response' &&
+        /自定义（Anthropic 兼容） 返回流式错误：服务已过载/.test(error.message) &&
+        !/网络请求失败/.test(error.message),
+    );
   } finally {
     await server.close();
   }

@@ -1,8 +1,16 @@
 import type { CancellationToken } from 'vscode';
+import {
+  anthropicBody,
+  anthropicHeaders,
+  anthropicMessagesUrl,
+  anthropicResponseContent,
+  anthropicStreamEvent,
+} from '../ai/anthropic';
 import { AiGenerationError } from '../ai/errors';
 import {
   AiUserAgent,
   aiHttpErrorHint,
+  aiProviderProtocol,
   buildReasoningRequest,
   chatCompletionsUrl,
   type AiProviderId,
@@ -107,29 +115,47 @@ export async function streamAiChat(
   }, request.timeoutMs);
   const cancellation = token?.onCancellationRequested(() => controller.abort());
 
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Accept: 'text/event-stream, application/json',
-    Authorization: `Bearer ${request.apiKey}`,
-    'User-Agent': AiUserAgent,
-  };
-  if (request.provider === 'opencodeGo') {
-    headers['x-opencode-session'] = request.sessionId;
+  const protocol = aiProviderProtocol(config.definition);
+  let headers: Record<string, string>;
+  if (protocol === 'anthropic') {
+    headers = anthropicHeaders(request.apiKey, true);
+  } else {
+    headers = {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream, application/json',
+      Authorization: `Bearer ${request.apiKey}`,
+      'User-Agent': AiUserAgent,
+    };
+    if (request.provider === 'opencodeGo') {
+      headers['x-opencode-session'] = request.sessionId;
+    }
   }
 
+  const url = protocol === 'anthropic' ? anthropicMessagesUrl(config.baseUrl) : chatCompletionsUrl(config.baseUrl);
+  const body =
+    protocol === 'anthropic'
+      ? anthropicBody({
+          model: config.model,
+          system: request.prompt.system,
+          user: request.prompt.user,
+          effort: request.reasoningEffort,
+          stream: true,
+        })
+      : {
+          model: config.model,
+          messages: [
+            { role: 'system', content: request.prompt.system },
+            { role: 'user', content: request.prompt.user },
+          ],
+          stream: true,
+          ...buildReasoningRequest(request.provider, request.reasoningEffort, true),
+        };
+
   try {
-    const response = await fetch(chatCompletionsUrl(config.baseUrl), {
+    const response = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        model: config.model,
-        messages: [
-          { role: 'system', content: request.prompt.system },
-          { role: 'user', content: request.prompt.user },
-        ],
-        stream: true,
-        ...buildReasoningRequest(request.provider, request.reasoningEffort, true),
-      }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
 
@@ -146,6 +172,15 @@ export async function streamAiChat(
     const contentType = response.headers.get('content-type') ?? '';
     if (response.body == null || !contentType.includes('text/event-stream')) {
       const text = await response.text();
+      if (protocol === 'anthropic') {
+        const parsed = anthropicResponseContent(text);
+        if (parsed == null) throw new AiGenerationError(apiErrorMessage(text), 'response');
+        if (!parsed.content.trim()) {
+          throw new AiGenerationError(parsed.reasoning.trim() ? messages.reasoningOnly : messages.empty, 'response');
+        }
+        callbacks.onChunk?.(parsed.content);
+        return { content: parsed.content, reasoning: parsed.reasoning };
+      }
       let data: StreamPayload;
       try {
         data = JSON.parse(text) as StreamPayload;
@@ -164,12 +199,40 @@ export async function streamAiChat(
     let content = '';
     let reasoning = '';
     let finished = false;
+    // 流内错误延后到读取循环结束后抛出，避免被外层 catch 改写成「网络请求失败」
+    let streamError: string | undefined;
 
     const consumeLine = (raw: string): void => {
       const line = raw.trim();
       if (!line.startsWith('data:')) return;
       const data = line.slice(5).trim();
       if (!data) return;
+
+      if (protocol === 'anthropic') {
+        let payload: unknown;
+        try {
+          payload = JSON.parse(data);
+        } catch {
+          return;
+        }
+        const event = anthropicStreamEvent(payload);
+        if (event.error != null) {
+          streamError = `${config.definition.label} 返回流式错误：${event.error}`;
+          finished = true;
+          return;
+        }
+        if (event.reasoning) {
+          reasoning += event.reasoning;
+          callbacks.onReasoning?.(event.reasoning);
+        }
+        if (event.text) {
+          content += event.text;
+          callbacks.onChunk?.(event.text);
+        }
+        if (event.done) finished = true;
+        return;
+      }
+
       if (data === '[DONE]') {
         finished = true;
         return;
@@ -209,6 +272,8 @@ export async function streamAiChat(
     if (!finished && buffer.trim()) {
       consumeLine(buffer);
     }
+
+    if (streamError != null) throw new AiGenerationError(streamError, 'response');
 
     if (!content.trim()) {
       throw new AiGenerationError(reasoning.trim() ? messages.reasoningOnly : messages.empty, 'response');
