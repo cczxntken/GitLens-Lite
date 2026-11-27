@@ -2,7 +2,7 @@
   "name": "gitlens-lite",
   "displayName": "GitLens Lite",
   "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交/分支详情、合并冲突处理、分支创建、AI 合并、分支/提交 AI 代码评审与 AI 提交信息生成。",
-  "version": "1.19.4",
+  "version": "1.20.1",
   "publisher": "uncaha",
   "license": "MIT",
   "engines": {

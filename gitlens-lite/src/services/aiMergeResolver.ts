@@ -11,6 +11,7 @@ import {
 import { AiGenerationError } from '../ai/errors';
 import {
   AiUserAgent,
+  aiHttpErrorHint,
   buildReasoningRequest,
   chatCompletionsUrl,
   type AiReasoningEffort,
@@ -137,7 +138,7 @@ export class AiMergeResolverService {
             { role: 'user', content: prompt.user },
           ],
           stream: false,
-          ...buildReasoningRequest(settings.provider, reasoningEffort),
+          ...buildReasoningRequest(settings.provider, reasoningEffort, false),
         }),
         signal: controller.signal,
       });
@@ -145,7 +146,7 @@ export class AiMergeResolverService {
       const text = await response.text();
       if (!response.ok) {
         const message = apiErrorMessage(text);
-        const hint = response.status === 401 || response.status === 403 ? '请检查 API Key 与权限。' : '';
+        const hint = aiHttpErrorHint(settings.provider, config.baseUrl, response.status);
         throw new AiGenerationError(
           `${config.definition.label} 返回 HTTP ${response.status}${hint ? `：${hint}` : '：'}${message}`,
           'request',

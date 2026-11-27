@@ -3,6 +3,7 @@ import type { CancellationToken } from 'vscode';
 import { AiGenerationError } from '../ai/errors';
 import {
   AiUserAgent,
+  aiHttpErrorHint,
   buildCommitPrompt,
   buildReasoningRequest,
   chatCompletionsUrl,
@@ -115,7 +116,7 @@ export class AiCommitMessageService {
             { role: 'user', content: prompt.user },
           ],
           stream: false,
-          ...buildReasoningRequest(settings.provider, settings.reasoningEffort),
+          ...buildReasoningRequest(settings.provider, settings.reasoningEffort, false),
         }),
         signal: controller.signal,
       });
@@ -123,7 +124,7 @@ export class AiCommitMessageService {
 
       if (!response.ok) {
         const message = apiErrorMessage(text);
-        const hint = response.status === 401 || response.status === 403 ? '请检查 API Key 与权限。' : '';
+        const hint = aiHttpErrorHint(settings.provider, config.baseUrl, response.status);
         throw new AiGenerationError(
           `${config.definition.label} 返回 HTTP ${response.status}${hint ? `：${hint}` : '：'}${message}`,
           'request',

@@ -1,4 +1,4 @@
-export type AiProviderId = 'deepseek' | 'openai' | 'grok' | 'opencodeGo' | 'gemini' | 'custom';
+export type AiProviderId = 'deepseek' | 'openai' | 'grok' | 'opencodeGo' | 'gemini' | 'qwen' | 'custom';
 
 export type AiCommitFormat = 'conventional' | 'simple' | 'detailed' | 'custom';
 
@@ -13,13 +13,14 @@ export interface AiProviderDefinition {
   baseUrl: string;
   defaultModel: string;
   apiKeyUrl: string;
-  customBaseUrl?: boolean;
+  editableBaseUrl?: boolean;
+  baseUrlHint?: string;
 }
 
 export interface AiSettings {
   provider: AiProviderId;
   models: Record<AiProviderId, string>;
-  customBaseUrl: string;
+  baseUrls: Record<AiProviderId, string>;
   format: AiCommitFormat;
   customFormat: string;
   language: AiLanguage;
@@ -43,7 +44,7 @@ export interface AiCodeReviewSettings {
   reasoningEffort: AiReasoningEffort;
 }
 
-export const AiUserAgent = 'gitlens-lite/1.18.1';
+export const AiUserAgent = 'gitlens-lite/1.20.1';
 
 const ProviderList: AiProviderDefinition[] = [
   {
@@ -87,13 +88,25 @@ const ProviderList: AiProviderDefinition[] = [
     apiKeyUrl: 'https://aistudio.google.com/apikey',
   },
   {
+    id: 'qwen',
+    label: '通义千问 (Qwen)',
+    description: '阿里云百炼 DashScope，OpenAI 兼容端点',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    defaultModel: 'qwen-plus',
+    apiKeyUrl: 'https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key',
+    editableBaseUrl: true,
+    baseUrlHint:
+      '默认中国大陆（北京）按量付费端点。Token Plan（sk-sp- Key）用 https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1；Coding Plan 用 https://coding.dashscope.aliyuncs.com/v1；国际站用 https://dashscope-intl.aliyuncs.com/compatible-mode/v1；业务空间专属端点形如 https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1。请勿填写 /apps/anthropic/v1（Anthropic 协议端点，本扩展不支持）。API Key 与端点、计费方式绑定，必须配套使用。',
+  },
+  {
     id: 'custom',
     label: '自定义（OpenAI 兼容）',
     description: '兼容 /chat/completions 的自定义服务',
     baseUrl: '',
     defaultModel: '',
     apiKeyUrl: '',
-    customBaseUrl: true,
+    editableBaseUrl: true,
+    baseUrlHint: '兼容 OpenAI 的 /chat/completions 地址，扩展会自动补全。',
   },
 ];
 
@@ -253,11 +266,20 @@ function normalizeModels(value: unknown): Record<AiProviderId, string> {
   return models;
 }
 
+function normalizeBaseUrls(value: unknown): Record<AiProviderId, string> {
+  const stored = isRecord(value) ? value : {};
+  const baseUrls = {} as Record<AiProviderId, string>;
+  for (const definition of ProviderList) {
+    baseUrls[definition.id] = stringValue(stored[definition.id], '').trim();
+  }
+  return baseUrls;
+}
+
 export function defaultAiSettings(): AiSettings {
   return {
     provider: 'deepseek',
     models: normalizeModels(undefined),
-    customBaseUrl: '',
+    baseUrls: normalizeBaseUrls(undefined),
     format: 'conventional',
     customFormat: DefaultCustomFormat,
     language: 'zh-CN',
@@ -270,11 +292,17 @@ export function normalizeAiSettings(value: unknown): AiSettings {
   if (!isRecord(value)) return defaults;
 
   const provider = isAiProviderId(value.provider) ? value.provider : defaults.provider;
+  const baseUrls = normalizeBaseUrls(value.baseUrls);
+  // 旧版本仅保存单个 customBaseUrl，迁移到 custom 槽位
+  const legacyCustomBaseUrl = stringValue(value.customBaseUrl, '').trim();
+  if (legacyCustomBaseUrl && Object.values(baseUrls).every(url => !url)) {
+    baseUrls.custom = legacyCustomBaseUrl;
+  }
 
   return {
     provider,
     models: normalizeModels(value.models),
-    customBaseUrl: stringValue(value.customBaseUrl, defaults.customBaseUrl).trim(),
+    baseUrls,
     format: isAiCommitFormat(value.format) ? value.format : defaults.format,
     customFormat: stringValue(value.customFormat, defaults.customFormat),
     language: isAiLanguage(value.language) ? value.language : defaults.language,
@@ -337,18 +365,32 @@ export interface AiRuntimeConfig {
   error?: string;
 }
 
+const AnthropicEndpointPattern = /\/apps\/anthropic(?:\/v1)?(?:\/messages)?\/?$/i;
+
+/** 识别 Anthropic 兼容端点：本扩展只发 OpenAI 兼容 /chat/completions，无法与之通信。 */
+export function baseUrlProtocolError(baseUrl: string): string | undefined {
+  const trimmed = baseUrl.trim();
+  if (!AnthropicEndpointPattern.test(trimmed)) return undefined;
+  const suggested = trimmed.replace(AnthropicEndpointPattern, '/compatible-mode/v1');
+  return `该 Base URL 是 Anthropic 兼容端点（只提供 /v1/messages），本扩展只支持 OpenAI 兼容端点。请改为 ${suggested}（Token Plan 也可用 https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1）。`;
+}
+
 export function resolveAiProviderConfig(
   provider: AiProviderId,
   models: Record<AiProviderId, string>,
-  customBaseUrl: string,
+  baseUrls?: Partial<Record<AiProviderId, string>>,
 ): AiRuntimeConfig {
   const definition = getAiProvider(provider);
-  const baseUrl = (definition.customBaseUrl ? customBaseUrl : definition.baseUrl).trim();
+  const override = stringValue(baseUrls?.[provider], '').trim();
+  const baseUrl = (override || definition.baseUrl).trim();
   const model = (models[provider] || definition.defaultModel).trim();
 
   let error: string | undefined;
+  const protocolError = baseUrlProtocolError(baseUrl);
   if (!baseUrl) {
-    error = '请填写自定义服务的 Base URL。';
+    error = `请填写 ${definition.label} 的 Base URL。`;
+  } else if (protocolError) {
+    error = protocolError;
   } else if (!/^https?:\/\//i.test(baseUrl)) {
     error = 'Base URL 必须以 http:// 或 https:// 开头。';
   } else if (!model) {
@@ -359,12 +401,13 @@ export function resolveAiProviderConfig(
 }
 
 export function resolveAiRuntimeConfig(settings: AiSettings): AiRuntimeConfig {
-  return resolveAiProviderConfig(settings.provider, settings.models, settings.customBaseUrl);
+  return resolveAiProviderConfig(settings.provider, settings.models, settings.baseUrls);
 }
 
 export function buildReasoningRequest(
   provider: AiProviderId,
   effort: AiReasoningEffort,
+  stream = true,
 ): Record<string, unknown> {
   switch (provider) {
     case 'deepseek':
@@ -377,6 +420,10 @@ export function buildReasoningRequest(
       return { reasoning_effort: effort === 'max' ? 'xhigh' : effort === 'none' ? 'low' : effort };
     case 'opencodeGo':
       return { reasoning_effort: effort === 'max' ? 'high' : effort };
+    case 'qwen':
+      // 百炼 thinking 模式依赖流式输出，非流式请求带上 enable_thinking 会触发 InvalidParameter。
+      if (!stream) return {};
+      return effort === 'none' ? { enable_thinking: false } : { enable_thinking: true };
     default:
       return {};
   }
@@ -402,6 +449,21 @@ export function reasoningInstruction(effort: AiReasoningEffort): string {
 export function chatCompletionsUrl(baseUrl: string): string {
   const trimmed = baseUrl.trim().replace(/\/+$/, '');
   return trimmed.endsWith('/chat/completions') ? trimmed : `${trimmed}/chat/completions`;
+}
+
+// 把网关返回的状态码翻译成可定位的配置指引（尤其是端点与 Key 不配套），不是兜底换端点重试。
+export function aiHttpErrorHint(provider: AiProviderId, baseUrl: string, status: number): string {
+  if (provider === 'qwen') {
+    if (status === 401 || status === 403) {
+      return `鉴权失败，通常不是 Key 写错而是 Base URL 与 API Key 不配套（当前端点 ${baseUrl}）。按量付费 sk- Key 用 https://dashscope.aliyuncs.com/compatible-mode/v1；Token Plan sk-sp- Key 用 https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1；Coding Plan 用 https://coding.dashscope.aliyuncs.com/v1；国际站用 https://dashscope-intl.aliyuncs.com/compatible-mode/v1。`;
+    }
+    if (status === 404) {
+      return `请求路径不存在（当前端点 ${baseUrl}）。请确认 Base URL 以 /compatible-mode/v1 结尾，不要填 Anthropic 兼容端点 /apps/anthropic/v1。`;
+    }
+    return '';
+  }
+  if (status === 401 || status === 403) return '请检查 API Key 与权限。';
+  return '';
 }
 
 export interface StagedChanges {

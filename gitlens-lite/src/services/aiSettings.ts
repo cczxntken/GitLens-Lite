@@ -46,7 +46,7 @@ export class AiSettingsService {
 
   getReviewRuntimeConfig(settings: AiReviewSettings): AiRuntimeConfig {
     const general = this.getSettings();
-    return resolveAiProviderConfig(settings.provider, settings.models, general.customBaseUrl);
+    return resolveAiProviderConfig(settings.provider, settings.models, general.baseUrls);
   }
 
   getCodeReviewSettings(): AiCodeReviewSettings {
@@ -61,7 +61,7 @@ export class AiSettingsService {
 
   getCodeReviewRuntimeConfig(settings: AiCodeReviewSettings): AiRuntimeConfig {
     const general = this.getSettings();
-    return resolveAiProviderConfig(settings.provider, settings.models, general.customBaseUrl);
+    return resolveAiProviderConfig(settings.provider, settings.models, general.baseUrls);
   }
 
   async getApiKey(provider: AiProviderId): Promise<string | undefined> {

@@ -2,16 +2,21 @@ import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { test } from 'node:test';
 import {
+  aiHttpErrorHint,
+  baseUrlProtocolError,
   buildCommitPrompt,
   buildReasoningRequest,
   chatCompletionsUrl,
   defaultAiCodeReviewSettings,
   defaultAiReviewSettings,
+  defaultAiSettings,
+  getAiProvider,
   normalizeAiCodeReviewSettings,
   normalizeAiReviewSettings,
   normalizeAiSettings,
   resolveAiProviderConfig,
   resolveAiRuntimeConfig,
+  type AiProviderId,
   type AiSettings,
 } from '../../src/ai/providers';
 import {
@@ -50,7 +55,7 @@ const staged = {
 function customSettings(baseUrl: string): AiSettings {
   const settings = normalizeAiSettings(undefined);
   settings.provider = 'custom';
-  settings.customBaseUrl = baseUrl;
+  settings.baseUrls.custom = baseUrl;
   settings.models.custom = 'test-model';
   settings.language = 'zh-CN';
   return settings;
@@ -78,6 +83,50 @@ test('normalizeAiSettings 提供默认厂商、模型、格式与思考程度', 
   assert.equal(settings.format, 'conventional');
   assert.equal(settings.language, 'zh-CN');
   assert.equal(settings.reasoningEffort, 'medium');
+});
+
+test('通义千问使用阿里云百炼默认端点与默认模型', () => {
+  assert.equal(defaultAiSettings().models.qwen, 'qwen-plus');
+
+  const qwen = getAiProvider('qwen');
+  assert.equal(qwen.baseUrl, 'https://dashscope.aliyuncs.com/compatible-mode/v1');
+  assert.equal(qwen.editableBaseUrl, true);
+
+  const models = defaultAiSettings().models;
+  const fallback = resolveAiProviderConfig('qwen', models, {});
+  assert.equal(fallback.error, undefined);
+  assert.equal(fallback.baseUrl, 'https://dashscope.aliyuncs.com/compatible-mode/v1');
+  assert.equal(fallback.model, 'qwen-plus');
+
+  const override = resolveAiProviderConfig('qwen', models, {
+    qwen: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+  });
+  assert.equal(override.error, undefined);
+  assert.equal(override.baseUrl, 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1');
+});
+
+test('baseUrls 缺省时覆盖全部厂商且为空字符串', () => {
+  const settings = normalizeAiSettings({});
+  const ids = Object.keys(settings.baseUrls) as AiProviderId[];
+  assert.equal(ids.length, 7);
+  for (const id of ids) {
+    assert.equal(settings.baseUrls[id], '');
+  }
+  assert.equal(settings.baseUrls.qwen, '');
+  assert.equal(settings.baseUrls.custom, '');
+});
+
+test('旧版 customBaseUrl 迁移到 custom 槽位且保持原值', () => {
+  const settings = normalizeAiSettings({ customBaseUrl: 'https://x.example.com/v1' });
+  assert.equal(settings.baseUrls.custom, 'https://x.example.com/v1');
+  assert.equal(settings.baseUrls.qwen, '');
+
+  const untouched = normalizeAiSettings({
+    customBaseUrl: 'https://legacy.example.com/v1',
+    baseUrls: { qwen: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1' },
+  });
+  assert.equal(untouched.baseUrls.custom, '');
+  assert.equal(untouched.baseUrls.qwen, 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1');
 });
 
 test('合并分析设置与审核规范默认值', () => {
@@ -239,6 +288,44 @@ test('代码评审结论解析与标签', () => {
   assert.equal(codeReviewVerdictLabel('risky'), '高风险');
 });
 
+test('Anthropic 兼容端点被识别并给出 OpenAI 兼容端点建议', () => {
+  const anthropic = baseUrlProtocolError('https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1');
+  assert.ok(anthropic != null);
+  assert.match(anthropic!, /https:\/\/token-plan\.maas\.qianwenaiapi\.com\/compatible-mode\/v1/);
+  assert.match(anthropic!, /Anthropic 兼容端点/);
+
+  assert.ok(baseUrlProtocolError('https://token-plan.maas.qianwenaiapi.com/apps/anthropic') != null);
+  assert.ok(baseUrlProtocolError('https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1/messages') != null);
+  assert.equal(baseUrlProtocolError('https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1'), undefined);
+  assert.equal(baseUrlProtocolError('https://dashscope.aliyuncs.com/compatible-mode/v1'), undefined);
+});
+
+test('resolveAiProviderConfig 拦截 Anthropic 兼容端点且不再发请求', () => {
+  const models = defaultAiSettings().models;
+  const config = resolveAiProviderConfig('qwen', models, {
+    qwen: 'https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1',
+  });
+  assert.ok(config.error != null);
+  assert.match(config.error!, /Anthropic 兼容端点/);
+  assert.match(config.error!, /https:\/\/token-plan\.maas\.qianwenaiapi\.com\/compatible-mode\/v1/);
+});
+
+test('HTTP 错误提示按厂商与状态码给出端点诊断', () => {
+  const baseUrl = 'https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1';
+  const unauthorized = aiHttpErrorHint('qwen', baseUrl, 401);
+  assert.ok(unauthorized.includes(baseUrl));
+  assert.match(unauthorized, /token-plan/);
+  assert.match(aiHttpErrorHint('qwen', baseUrl, 403), /按量付费 sk- Key/);
+
+  const notFound = aiHttpErrorHint('qwen', baseUrl, 404);
+  assert.ok(notFound.includes(baseUrl));
+  assert.match(notFound, /compatible-mode\/v1/);
+
+  assert.equal(aiHttpErrorHint('qwen', baseUrl, 500), '');
+  assert.equal(aiHttpErrorHint('openai', baseUrl, 401), '请检查 API Key 与权限。');
+  assert.equal(aiHttpErrorHint('openai', baseUrl, 500), '');
+});
+
 test('思考程度映射到厂商参数', () => {
   assert.deepEqual(buildReasoningRequest('deepseek', 'none'), { thinking: { type: 'disabled' } });
   assert.deepEqual(buildReasoningRequest('deepseek', 'high'), {
@@ -247,6 +334,12 @@ test('思考程度映射到厂商参数', () => {
   });
   assert.deepEqual(buildReasoningRequest('openai', 'max'), { reasoning_effort: 'xhigh' });
   assert.deepEqual(buildReasoningRequest('grok', 'none'), { reasoning_effort: 'low' });
+  assert.deepEqual(buildReasoningRequest('qwen', 'none'), { enable_thinking: false });
+  assert.deepEqual(buildReasoningRequest('qwen', 'high'), { enable_thinking: true });
+  assert.deepEqual(buildReasoningRequest('qwen', 'high', true), { enable_thinking: true });
+  // 非流式请求（提交信息）不带 enable_thinking，避免百炼 400 InvalidParameter
+  assert.deepEqual(buildReasoningRequest('qwen', 'high', false), {});
+  assert.deepEqual(buildReasoningRequest('qwen', 'none', false), {});
   assert.deepEqual(buildReasoningRequest('custom', 'high'), {});
 });
 
@@ -281,7 +374,7 @@ test('合并分析提示词与结论解析', () => {
 
 test('resolveAiRuntimeConfig 校验自定义 Base URL', () => {
   const invalid = customSettings('');
-  assert.ok(resolveAiRuntimeConfig(invalid).error);
+  assert.match(resolveAiRuntimeConfig(invalid).error ?? '', /自定义（OpenAI 兼容）/);
 
   const valid = customSettings('https://example.com/v1');
   const config = resolveAiRuntimeConfig(valid);
@@ -366,7 +459,7 @@ test('AiCodeReviewService 流式返回评审报告与思考过程', async () => 
     const review = defaultAiCodeReviewSettings();
     review.provider = 'custom';
     review.models.custom = 'code-review-model';
-    const config = resolveAiProviderConfig('custom', review.models, server.baseUrl);
+    const config = resolveAiProviderConfig('custom', review.models, { custom: server.baseUrl });
     const context: GitCodeReviewContext = {
       targetBranch: 'main',
       sourceBranch: 'feature',
@@ -415,7 +508,7 @@ test('AiCodeReviewService 评审单个提交并返回报告', async () => {
     const review = defaultAiCodeReviewSettings();
     review.provider = 'custom';
     review.models.custom = 'commit-review-model';
-    const config = resolveAiProviderConfig('custom', review.models, server.baseUrl);
+    const config = resolveAiProviderConfig('custom', review.models, { custom: server.baseUrl });
     const context: GitCommitReviewContext = {
       sha: 'c'.repeat(40),
       shortSha: 'ccccccc',
@@ -463,7 +556,7 @@ test('AiMergeAnalysisService 解析流式分析内容与思考过程', async () 
     const review = defaultAiReviewSettings();
     review.provider = 'custom';
     review.models.custom = 'review-model';
-    const config = resolveAiProviderConfig('custom', review.models, server.baseUrl);
+    const config = resolveAiProviderConfig('custom', review.models, { custom: server.baseUrl });
     const context: GitMergeAnalysisContext = {
       targetBranch: 'main',
       sourceBranch: 'feature',
@@ -562,6 +655,32 @@ test('AiCommitMessageService 将 HTTP 错误转换为可读异常', async () => 
       () => service.generate(settings, config, 'bad-key', staged),
       (error: unknown) => error instanceof AiGenerationError && error.kind === 'request' && /invalid api key/.test(error.message),
     );
+  } finally {
+    await server.close();
+  }
+});
+
+test('Anthropic 兼容端点在配置阶段被拦截，不发起 HTTP 请求', async () => {
+  let hits = 0;
+  const server = await listen((_request, response) => {
+    hits += 1;
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }));
+  });
+
+  try {
+    const settings = normalizeAiSettings(undefined);
+    settings.provider = 'qwen';
+    settings.baseUrls.qwen = `${server.baseUrl}/apps/anthropic/v1`;
+    const config = resolveAiRuntimeConfig(settings);
+    assert.match(config.error ?? '', /Anthropic 兼容端点/);
+
+    const service = new AiCommitMessageService();
+    await assert.rejects(
+      () => service.generate(settings, config, 'sk-test', staged),
+      (error: unknown) => error instanceof AiGenerationError && error.kind === 'config',
+    );
+    assert.equal(hits, 0);
   } finally {
     await server.close();
   }
@@ -705,7 +824,7 @@ test('AiMergeResolverService 解析冲突结果并生成合并提交信息', asy
     settings.provider = 'custom';
     settings.models.custom = 'test-model';
     settings.rules = '保留公共接口。';
-    const config = resolveAiProviderConfig('custom', settings.models, server.baseUrl);
+    const config = resolveAiProviderConfig('custom', settings.models, { custom: server.baseUrl });
     const parsed = parseMergeConflictFile('<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> f\n');
     assert.ok(parsed != null);
     const service = new AiMergeResolverService();
@@ -777,7 +896,7 @@ test('AiFollowUpService 流式返回追问回答', async () => {
     const settings = defaultAiCodeReviewSettings();
     settings.provider = 'custom';
     settings.models.custom = 'follow-up-model';
-    const config = resolveAiProviderConfig('custom', settings.models, server.baseUrl);
+    const config = resolveAiProviderConfig('custom', settings.models, { custom: server.baseUrl });
     const service = new AiFollowUpService();
     const chunks: string[] = [];
     const answer = await service.ask(

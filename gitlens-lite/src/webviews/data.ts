@@ -389,7 +389,8 @@ export interface AiSettingsPanelPayload {
     baseUrl: string;
     defaultModel: string;
     apiKeyUrl: string;
-    customBaseUrl?: boolean;
+    editableBaseUrl?: boolean;
+    baseUrlHint?: string;
   }>;
   general: {
     settings: AiSettings;
@@ -398,12 +399,12 @@ export interface AiSettingsPanelPayload {
   review: {
     settings: AiReviewSettings;
     apiKeyStates: Record<string, boolean>;
-    customBaseUrl: string;
+    baseUrls: Record<string, string>;
   };
   codeReview: {
     settings: AiCodeReviewSettings;
     apiKeyStates: Record<string, boolean>;
-    customBaseUrl: string;
+    baseUrls: Record<string, string>;
   };
 }
 
@@ -429,10 +430,11 @@ export async function createAiSettingsPayload(
       baseUrl: provider.baseUrl,
       defaultModel: provider.defaultModel,
       apiKeyUrl: provider.apiKeyUrl,
-      customBaseUrl: provider.customBaseUrl,
+      editableBaseUrl: provider.editableBaseUrl,
+      baseUrlHint: provider.baseUrlHint,
     })),
     general: { settings: general, apiKeyStates },
-    review: { settings: review, apiKeyStates, customBaseUrl: general.customBaseUrl },
-    codeReview: { settings: codeReview, apiKeyStates, customBaseUrl: general.customBaseUrl },
+    review: { settings: review, apiKeyStates, baseUrls: general.baseUrls },
+    codeReview: { settings: codeReview, apiKeyStates, baseUrls: general.baseUrls },
   };
 }

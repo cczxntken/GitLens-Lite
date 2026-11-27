@@ -109,11 +109,13 @@
   }
 
   function generalBaseUrlField(provider) {
-    if (provider.customBaseUrl) {
+    if (provider.editableBaseUrl) {
+      const value = generalDraft.baseUrls[provider.id] || provider.baseUrl || '';
+      const hint = provider.baseUrlHint || '兼容 OpenAI 的 /chat/completions 地址，扩展会自动补全。';
       return `<label class="field">
         <span class="field-label">Base URL</span>
-        <input id="general-base" class="text-input" type="url" spellcheck="false" autocomplete="off" placeholder="https://example.com/v1" value="${escapeHtml(generalDraft.customBaseUrl)}" />
-        <span class="field-hint">兼容 OpenAI 的 /chat/completions 地址，扩展会自动补全。</span>
+        <input id="general-base" class="text-input" type="url" spellcheck="false" autocomplete="off" placeholder="${escapeHtml(provider.baseUrl || 'https://example.com/v1')}" value="${escapeHtml(value)}" />
+        <span class="field-hint">${escapeHtml(hint)}</span>
       </label>`;
     }
     return `<div class="field">
@@ -198,12 +200,13 @@
       </div>`;
   }
 
-  function baseUrlField(provider, customBaseUrl) {
-    if (provider.customBaseUrl) {
+  function baseUrlField(provider, effectiveBaseUrls) {
+    if (provider.editableBaseUrl) {
+      const value = effectiveBaseUrls[provider.id] || provider.baseUrl || '';
       return `<div class="field">
         <span class="field-label">Base URL</span>
-        <div class="readonly-value"><code>${escapeHtml(customBaseUrl || '未配置')}</code><span class="readonly-tag">AI 设置</span></div>
-        <span class="field-hint">自定义 Base URL 在“AI 提交信息”标签页中配置。<button class="link-btn" data-action="switchTab" data-tab="general">去配置 ${icon('external')}</button></span>
+        <div class="readonly-value"><code>${escapeHtml(value || '未配置')}</code><span class="readonly-tag">AI 设置</span></div>
+        <span class="field-hint">Base URL 在“AI 提交信息”标签页中配置。<button class="link-btn" data-action="switchTab" data-tab="general">去配置 ${icon('external')}</button></span>
       </div>`;
     }
     return `<div class="field">
@@ -233,7 +236,7 @@
           <select id="review-provider" class="select-input">${providerOptions(reviewDraft.provider)}</select>
           <span class="field-hint">${escapeHtml(provider.description)}${provider.apiKeyUrl ? ` · <button class="link-btn" data-action="openDocs" data-url="${escapeHtml(provider.apiKeyUrl)}">获取 API Key ${icon('external')}</button>` : ''}</span>
         </label>
-        ${baseUrlField(provider, data.review.customBaseUrl)}
+        ${baseUrlField(provider, data.review.baseUrls)}
         <label class="field">
           <span class="field-label">模型</span>
           <input id="review-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(reviewDraft.models[reviewDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.defaultModel || '例如 gpt-4o-mini')}" />
@@ -297,7 +300,7 @@
           <select id="codeReview-provider" class="select-input">${providerOptions(codeReviewDraft.provider)}</select>
           <span class="field-hint">${escapeHtml(provider.description)}${provider.apiKeyUrl ? ` · <button class="link-btn" data-action="openDocs" data-url="${escapeHtml(provider.apiKeyUrl)}">获取 API Key ${icon('external')}</button>` : ''}</span>
         </label>
-        ${baseUrlField(provider, data.codeReview.customBaseUrl)}
+        ${baseUrlField(provider, data.codeReview.baseUrls)}
         <label class="field">
           <span class="field-label">模型</span>
           <input id="codeReview-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(codeReviewDraft.models[codeReviewDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.defaultModel || '例如 gpt-4o-mini')}" />
@@ -416,7 +419,7 @@
     generalDraft = {
       provider: payload.general.settings.provider,
       models: { ...payload.general.settings.models },
-      customBaseUrl: payload.general.settings.customBaseUrl,
+      baseUrls: { ...payload.general.settings.baseUrls },
       format: payload.general.settings.format,
       customFormat: payload.general.settings.customFormat,
       language: payload.general.settings.language,
@@ -527,7 +530,7 @@
     if (target.id === 'general-model') {
       generalDraft.models[generalDraft.provider] = target.value;
     } else if (target.id === 'general-base') {
-      generalDraft.customBaseUrl = target.value;
+      generalDraft.baseUrls[generalDraft.provider] = target.value;
     } else if (target.id === 'general-custom-format') {
       generalDraft.customFormat = target.value;
     } else if (target.id === 'general-api-key') {
@@ -576,7 +579,7 @@
       }
       const baseInput = document.getElementById('general-base');
       if (baseInput instanceof HTMLInputElement) {
-        generalDraft.customBaseUrl = baseInput.value.trim();
+        generalDraft.baseUrls[generalDraft.provider] = baseInput.value.trim();
       }
       const customFormatInput = document.getElementById('general-custom-format');
       if (customFormatInput instanceof HTMLTextAreaElement) {
@@ -591,7 +594,7 @@
         settings: {
           provider: generalDraft.provider,
           models: generalDraft.models,
-          customBaseUrl: generalDraft.customBaseUrl,
+          baseUrls: generalDraft.baseUrls,
           format: generalDraft.format,
           customFormat: generalDraft.customFormat,
           language: generalDraft.language,

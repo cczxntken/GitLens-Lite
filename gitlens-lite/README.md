@@ -29,7 +29,7 @@ GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧�
 - 提交右键菜单（分支/提交视图中的提交节点）、提交详情面板与分支详情面板均支持创建新分支：可从指定提交、分支最新提交或当前 HEAD 创建，并选择“创建并切换”或“仅创建”。
 - **合并冲突工作流**：合并产生冲突时自动打开“合并冲突”面板，列出冲突文件；可逐个选择使用当前分支或合并分支版本、打开 VS Code 三方合并编辑器、或手动编辑后标记已解决。全部解决后可完成合并提交，自动生成提交信息并列出已解决的冲突文件。
 - 展开提交后，文件按“文件类型图标 + 文件名 + 相对路径 + 增删统计”排列，并点击打开对应 diff。
-- **AI 提交信息**：SCM“更改”标题栏新增 AI 按钮，读取**已暂存**的 diff，调用用户配置的模型生成提交信息并写入原生提交框；生成期间按钮切换为停止按钮，再次点击即可取消，生成结束或取消后恢复。支持 DeepSeek、OpenAI、Grok、OpenCode Go、Gemini 与自定义 OpenAI 兼容服务。
+- **AI 提交信息**：SCM“更改”标题栏新增 AI 按钮，读取**已暂存**的 diff，调用用户配置的模型生成提交信息并写入原生提交框；生成期间按钮切换为停止按钮，再次点击即可取消，生成结束或取消后恢复。支持 DeepSeek、OpenAI、Grok、OpenCode Go、Gemini、通义千问 (Qwen) 与自定义 OpenAI 兼容服务。
 - **AI 合并分析**：分支详情的合并区域新增“AI 分析合并可行性”，审核**当前分支**合并到**目标分支（选中的分支）**的可行性，收集 merge-base、当前分支提交、领先/落后、潜在冲突与 diff，流式展示分析过程和最终结论；最终输出按 Markdown 富文本渲染，标题、强调、代码、引用与表格使用主题化配色。
 - **AI 代码评审**：分支详情的“AI 代码评审”区域评审**当前分支**相对**目标分支（选中的分支）**引入的差异代码（当前分支准备合并到目标分支，与合并分析方向一致）；提交详情提供“AI 评审”，按第一父提交评审单次提交（根提交与空树比较，合并提交也按第一父提交）。两者都收集变更文件、提交/父提交与 diff，流式输出按严重程度排序的问题清单、影响与修复建议，并从“结论”行解析出通过/需修改/高风险徽标。评审报告同样按 Markdown 富文本渲染；评审规则与提示词、模型与思考程度在设置面板中独立配置。
 - **结论追问**：合并分析、分支代码评审与提交评审完成后，结果下方出现“继续提问”输入框，可基于本次结论继续提问；回答流式渲染 Markdown，并携带最近 6 轮问答历史，Enter 发送、运行中可“停止回答”。
@@ -100,7 +100,7 @@ npm run compile
 
 ```bash
 npm run package
-code --install-extension gitlens-lite-1.19.1.vsix
+code --install-extension gitlens-lite-1.20.1.vsix
 ```
 
 安装后重新加载窗口，打开任意 Git 仓库中的文件即可看到行尾追溯；SCM 侧边栏会出现 **GitLens Lite** 的仓库、提交、分支、文件历史、行历史等视图。
@@ -168,10 +168,20 @@ code --install-extension gitlens-lite-1.19.1.vsix
 
 AI 提交信息设置通过 **AI 提交信息设置** 面板完成：
 
-- 支持厂商：DeepSeek、OpenAI、Grok、OpenCode Go、Gemini、自定义（OpenAI 兼容）。
-- 模型名称可编辑，默认值（基于 2026-11-10 官方文档）分别为 `deepseek-flash`、`gpt-5.4-mini`、`grok-4.7`、`glm-5.3-flash`、`gemini-3-flash`。
+- 支持厂商：DeepSeek、OpenAI、Grok、OpenCode Go、Gemini、通义千问 (Qwen)、自定义（OpenAI 兼容）。
+- 模型名称可编辑，默认值（基于 2026-11-10 官方文档）分别为 `deepseek-flash`、`gpt-5.4-mini`、`grok-4.7`、`glm-5.3-flash`、`gemini-3-flash`、`qwen-plus`。
+- **Base URL 可按服务商分别配置**：通义千问 (Qwen) 与“自定义（OpenAI 兼容）”的 Base URL 可在设置页编辑，其余厂商使用固定端点，留空表示使用厂商默认端点。API Key 在 `https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key` 获取，`sk-` 开头，认证头为 `Authorization: Bearer <key>`。**Base URL 与 API Key 必须配套**：Key 与地域、计费方式（按量计费 / Token Plan / Coding Plan）绑定，跨地域或跨套餐使用会返回 401。Qwen 端点按场景选择（抓取时间 2026-11-27，以官方文档为准）：
+  - 按量付费（`sk-` Key，中国大陆）：`https://dashscope.aliyuncs.com/compatible-mode/v1`（默认值）
+  - 按量付费（千问AI平台站）：`https://maas.qianwenaiapi.com/compatible-mode/v1`
+  - Token Plan（`sk-sp-` Key，千问AI平台站）：`https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1`
+  - Token Plan（阿里云百炼站）：`https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`
+  - Coding Plan：`https://coding.dashscope.aliyuncs.com/v1`
+  - 国际站（新加坡）：`https://dashscope-intl.aliyuncs.com/compatible-mode/v1`
+  - 业务空间专属：`https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`
+  - **不要填 `https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1` 这类 Anthropic 兼容端点**：本扩展只支持 OpenAI 兼容协议，请求固定为 `POST <baseUrl>/chat/completions` + `Authorization: Bearer <key>`；Anthropic 端点只提供 `/v1/messages`，填进来必然调用失败。这类地址在保存配置时会被拦截，并提示改为对应的 `/compatible-mode/v1` 端点。
+  - 错误排查：`401 Incorrect API key provided` 多为“Key 与 Base URL 不配套”（如 Token Plan 的 `sk-sp-` Key 打到按量付费端点），应优先检查套餐与端点是否对应，而非直接认为 Key 失效；`401 InvalidApiKey` 多为误用了其他套餐的 Key；`404` 多为路径错误（例如把 `/apps/anthropic/v1` 当成 OpenAI 端点）。
 - 提交信息格式：Conventional Commits、简洁、详细、自定义提示词；输出语言支持简体中文/English。
-- **思考程度**：提交生成、合并分析与代码评审各自独立设置，可选 None / Low / Medium / High / Max。支持 `reasoning_effort` 的厂商会直接传递参数，其余厂商写入提示词。
+- **思考程度**：提交生成、合并分析与代码评审各自独立设置，可选 None / Low / Medium / High / Max。支持 `reasoning_effort` 的厂商会直接传递参数，通义千问 (Qwen) 改用 `enable_thinking`（None 关闭，其余开启），其余厂商写入提示词。
 - **合并分析**：可单独选择审核模型，并编辑审核规范；审核方向为当前分支 → 选中分支，会使用 merge-base、领先/落后、潜在冲突、当前分支提交列表、变更统计和当前分支 diff。分支详情中的分析输出可展开查看执行步骤、模型思考过程（厂商返回时）与最终结论。
 - **代码评审**：可单独选择评审模型与思考程度，并分别编辑“评审规则”（逐项检查要求）与“自定义提示词”（输出格式与额外要求）。分支评审以当前分支为源、选中分支为目标，使用 merge-base 至当前分支的变更文件、当前分支提交记录、变更统计与 diff；提交评审使用该提交相对第一父提交的变更文件、提交信息、变更统计与 diff；输出可展开查看执行步骤、模型思考过程与评审报告，报告首行的“结论：通过 / 需修改 / 高风险”会渲染为面板徽标。
 - **AI 合并**：沿用“合并分析”的模型、API Key、输出语言与思考程度；冲突解决还会使用审核规范。文本冲突按冲突块发送上下文、当前分支、合并分支与 base，模型只返回每个冲突块的最终内容，插件写回并暂存；图片、模型、二进制、非 UTF-8、超大文件或单侧删除会转为版本选择。合并提交标题固定为 `Merge branch '<源分支>' into <目标分支>`，正文由模型根据合并后的暂存 diff 与冲突处理记录生成。

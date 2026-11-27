@@ -172,7 +172,7 @@ export class AiSettingsPanelController implements Disposable {
             this._panel?.webview.postMessage({
               type: 'saveResult',
               ok: false,
-              message: config.definition.customBaseUrl
+              message: config.definition.editableBaseUrl
                 ? '请先在“AI 设置”中配置自定义服务的 Base URL。'
                 : config.error,
             });
@@ -192,7 +192,7 @@ export class AiSettingsPanelController implements Disposable {
             this._panel?.webview.postMessage({
               type: 'saveResult',
               ok: false,
-              message: config.definition.customBaseUrl
+              message: config.definition.editableBaseUrl
                 ? '请先在“AI 设置”中配置自定义服务的 Base URL。'
                 : config.error,
             });
