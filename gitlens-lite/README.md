@@ -100,7 +100,7 @@ npm run compile
 
 ```bash
 npm run package
-code --install-extension gitlens-lite-1.23.0.vsix
+code --install-extension gitlens-lite-1.24.0.vsix
 ```
 
 安装后重新加载窗口，打开任意 Git 仓库中的文件即可看到行尾追溯；SCM 侧边栏会出现 **GitLens Lite** 的仓库、提交、分支、文件历史、行历史等视图。
@@ -189,11 +189,11 @@ AI 提交信息设置通过 **AI 提交信息设置** 面板完成：
   - 业务空间专属：`https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`
   - **不要填 `https://token-plan.maas.qianwenaiapi.com/apps/anthropic/v1` 这类 Anthropic 兼容端点**：OpenAI 兼容服务商的请求固定为 `POST <baseUrl>/chat/completions` + `Authorization: Bearer <key>`，Anthropic 端点只提供 `/v1/messages`，填进来必然调用失败。这类地址在保存配置时会被拦截，并提示改为对应的 `/compatible-mode/v1` 端点，或改用“自定义（Anthropic 兼容）”服务商；反向同样受校验，Anthropic 兼容服务商填写以 `/compatible-mode/v1` 或 `/chat/completions` 结尾的地址也会被拦截。
   - 错误排查：`401 Incorrect API key provided` 多为“Key 与 Base URL 不配套”（如 Token Plan 的 `sk-sp-` Key 打到按量付费端点），应优先检查套餐与端点是否对应，而非直接认为 Key 失效；`401 InvalidApiKey` 多为误用了其他套餐的 Key；`404` 多为路径错误（例如把 `/apps/anthropic/v1` 当成 OpenAI 端点）。
-- **自定义（Anthropic 兼容）**：用于兼容 `/v1/messages` 的 Anthropic 协议服务（Anthropic Messages API），请求为 `POST <base>/v1/messages`，鉴权头为 `x-api-key: <key>` 与 `anthropic-version: 2023-06-01`。Base URL 填服务根地址（如 `https://api.anthropic.com`）或以 `/v1` 结尾的地址即可，扩展会自动补全 `/v1/messages`，也可直接填完整 `/messages` 端点（例如千问 Token Plan 的 Anthropic 端点 `https://token-plan.maas.qianwenaiapi.com/apps/anthropic`）。思考程度映射为 `thinking.budget_tokens`：None 不发送 `thinking`，Low/Medium/High/Max 依次传 `1024/2048/4096/6144`（均小于 `max_tokens: 8192`），启用 thinking 时不发送 `temperature`。
+- **自定义（Anthropic 兼容）**：用于兼容 `/v1/messages` 的 Anthropic 协议服务（Anthropic Messages API），请求为 `POST <base>/v1/messages`，鉴权头为 `x-api-key: <key>` 与 `anthropic-version: 2023-06-01`。Base URL 填服务根地址（如 `https://api.anthropic.com`）或以 `/v1` 结尾的地址即可，扩展会自动补全 `/v1/messages`，也可直接填完整 `/messages` 端点（例如千问 Token Plan 的 Anthropic 端点 `https://token-plan.maas.qianwenaiapi.com/apps/anthropic`）。思考程度映射为 `thinking.budget_tokens`：Off 与 None 都不发送 `thinking`，Low/Medium/High/Max 依次传 `1024/2048/4096/6144`（均小于 `max_tokens: 8192`），启用 thinking 时不发送 `temperature`。
 - 提交信息格式：Conventional Commits、简洁、详细、自定义提示词；输出语言支持简体中文/English。
-- **思考程度**：提交生成、合并分析与代码评审各自独立设置，可选 None / Low / Medium / High / Max。支持 `reasoning_effort` 的厂商会直接传递参数，通义千问 (Qwen) 改用 `enable_thinking`（None 关闭，其余开启），自定义（Anthropic 兼容）改用 `thinking.budget_tokens`（None 不发送），其余厂商写入提示词。
-- **合并分析**：可单独选择审核模型，并编辑审核规范；审核方向为当前分支 → 选中分支，会使用 merge-base、领先/落后、潜在冲突、当前分支提交列表、变更统计和当前分支 diff。分支详情中的分析输出可展开查看执行步骤、模型思考过程（厂商返回时）与最终结论。
-- **代码评审**：可单独选择评审模型与思考程度，并分别编辑“评审规则”（逐项检查要求）与“自定义提示词”（输出格式与额外要求）。分支评审以当前分支为源、选中分支为目标，使用 merge-base 至当前分支的变更文件、当前分支提交记录、变更统计与 diff；提交评审使用该提交相对第一父提交的变更文件、提交信息、变更统计与 diff；输出可展开查看执行步骤、模型思考过程与评审报告，报告首行的“结论：通过 / 需修改 / 高风险”会渲染为面板徽标。
+- **思考程度**：提交生成、合并分析与代码评审各自独立设置，均可选 Off / None / Low / Medium / High / Max。Off 完全关闭思考，None 表示最低思考预算；厂商不支持关闭时忽略该档，不报错也不自动降级为其它档位。Off 的下发方式：DeepSeek 传 `thinking: { type: 'disabled' }`，OpenAI / OpenCode Go 传 `reasoning_effort: 'none'`，通义千问 (Qwen) 改用 `enable_thinking: false`（Off 档不受流式限制，流式与非流式都下发，`false` 本身是关闭参数），自定义（Anthropic 兼容）请求体不带 `thinking` 字段（与 None 相同），Grok（4.7/4.6 无关闭档，传 `none` 会 `INVALID_ARGUMENT`）、Gemini 与自定义（OpenAI 兼容）不下发；其余档位由支持 `reasoning_effort` 的厂商直接传参，Qwen 走 `enable_thinking`（其余档位开启，且仅限流式请求；非流式不发送该参数，因为百炼 thinking 模式开启依赖流式输出，非流式带 `enable_thinking: true` 会 `InvalidParameter`），自定义（Anthropic 兼容）走 `thinking.budget_tokens`。请求参数被拒绝（400）时，提示会说明可能是不支持所选思考档位（例如 GPT-6.2 系列拒绝 `reasoning_effort=none`）、模型名不被端点支持或参数不被接受。
+- **合并分析**：可单独选择审核模型，并编辑审核规范；思考程度独立设置（同样支持 Off）；审核方向为当前分支 → 选中分支，会使用 merge-base、领先/落后、潜在冲突、当前分支提交列表、变更统计和当前分支 diff。分支详情中的分析输出可展开查看执行步骤、模型思考过程（厂商返回时）与最终结论。
+- **代码评审**：可单独选择评审模型与思考程度（同样支持 Off），并分别编辑“评审规则”（逐项检查要求）与“自定义提示词”（输出格式与额外要求）。分支评审以当前分支为源、选中分支为目标，使用 merge-base 至当前分支的变更文件、当前分支提交记录、变更统计与 diff；提交评审使用该提交相对第一父提交的变更文件、提交信息、变更统计与 diff；输出可展开查看执行步骤、模型思考过程与评审报告，报告首行的“结论：通过 / 需修改 / 高风险”会渲染为面板徽标。
 - **AI 合并**：沿用“合并分析”的模型、API Key、输出语言与思考程度；冲突解决还会使用审核规范。文本冲突按冲突块发送上下文、当前分支、合并分支与 base，模型只返回每个冲突块的最终内容，插件写回并暂存；图片、模型、二进制、非 UTF-8、超大文件或单侧删除会转为版本选择。合并提交标题固定为 `Merge branch '<源分支>' into <目标分支>`，正文由模型根据合并后的暂存 diff 与冲突处理记录生成。
 - **API Key 不写入 `settings.json`，也不写入扩展 globalState**；通过 VS Code `SecretStorage` 保存在操作系统钥匙串中（macOS Keychain / Windows Credential Manager / Linux libsecret），设置页面只回显“是否已保存”。
 

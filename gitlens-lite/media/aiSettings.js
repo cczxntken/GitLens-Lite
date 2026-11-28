@@ -43,12 +43,18 @@
   };
 
   const reasoningOptions = [
-    ['none', 'None', '不启用额外思考（最快，部分厂商仍会思考）'],
+    ['off', 'Off（关闭思考）', '完全关闭模型思考，直接输出（厂商不支持关闭时忽略该设置）'],
+    ['none', 'None', '最低思考预算（部分厂商仍会思考）'],
     ['low', 'Low', '少量思考，适合简单任务'],
     ['medium', 'Medium', '平衡速度与质量'],
     ['high', 'High', '更深入的推理，适合复杂审查'],
     ['max', 'Max', '最大思考深度，延迟与费用最高'],
   ];
+
+  // 兜底必须按 id 查找：档位顺序会随新增档位变化，下标硬编码会错位
+  function defaultEffortBy(id) {
+    return reasoningOptions.find(item => item[0] === id) || reasoningOptions[reasoningOptions.length - 1];
+  }
 
   function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, character => {
@@ -194,7 +200,7 @@
     const effortOptions = reasoningOptions
       .map(([value, label]) => `<option value="${value}"${generalDraft.reasoningEffort === value ? ' selected' : ''}>${label}</option>`)
       .join('');
-    const effort = reasoningOptions.find(item => item[0] === generalDraft.reasoningEffort) || reasoningOptions[2];
+    const effort = reasoningOptions.find(item => item[0] === generalDraft.reasoningEffort) || defaultEffortBy('medium');
 
     return `<div class="settings-card">
         <div class="card-head"><h2>服务商</h2><span class="card-hint">OpenAI / Anthropic 协议</span></div>
@@ -219,7 +225,7 @@
         <label class="field">
           <span class="field-label">思考程度</span>
           <select id="general-reasoning" class="select-input">${effortOptions}</select>
-          <span class="field-hint">${escapeHtml(effort[2])}。OpenAI 兼容厂商按 reasoning_effort / enable_thinking 传递；Anthropic 兼容厂商传递 thinking.budget_tokens；其余厂商写入提示词。</span>
+          <span class="field-hint">${escapeHtml(effort[2])}。OpenAI 兼容厂商按 reasoning_effort / enable_thinking 传递；Anthropic 兼容厂商传递 thinking.budget_tokens；其余厂商写入提示词。Off 会关闭思考（厂商不支持关闭时忽略）。</span>
         </label>
       </div>
 
@@ -274,7 +280,7 @@
     ]
       .map(([value, label]) => `<option value="${value}"${reviewDraft.language === value ? ' selected' : ''}>${label}</option>`)
       .join('');
-    const effort = reasoningOptions.find(item => item[0] === reviewDraft.reasoningEffort) || reasoningOptions[2];
+    const effort = reasoningOptions.find(item => item[0] === reviewDraft.reasoningEffort) || defaultEffortBy('medium');
     const effortOptions = reasoningOptions
       .map(([value, label]) => `<option value="${value}"${reviewDraft.reasoningEffort === value ? ' selected' : ''}>${label}</option>`)
       .join('');
@@ -307,7 +313,7 @@
         <label class="field">
           <span class="field-label">思考程度</span>
           <select id="review-reasoning" class="select-input">${effortOptions}</select>
-          <span class="field-hint">${escapeHtml(effort[2])}。用于合并分析与 AI 合并，可与提交信息生成使用不同深度。</span>
+          <span class="field-hint">${escapeHtml(effort[2])}。用于合并分析与 AI 合并，可与提交信息生成使用不同深度。Off 会关闭思考（厂商不支持关闭时忽略）。</span>
         </label>
       </div>
 
@@ -339,7 +345,7 @@
     ]
       .map(([value, label]) => `<option value="${value}"${codeReviewDraft.language === value ? ' selected' : ''}>${label}</option>`)
       .join('');
-    const effort = reasoningOptions.find(item => item[0] === codeReviewDraft.reasoningEffort) || reasoningOptions[3];
+    const effort = reasoningOptions.find(item => item[0] === codeReviewDraft.reasoningEffort) || defaultEffortBy('high');
     const effortOptions = reasoningOptions
       .map(([value, label]) => `<option value="${value}"${codeReviewDraft.reasoningEffort === value ? ' selected' : ''}>${label}</option>`)
       .join('');
@@ -372,7 +378,7 @@
         <label class="field">
           <span class="field-label">思考程度</span>
           <select id="codeReview-reasoning" class="select-input">${effortOptions}</select>
-          <span class="field-hint">${escapeHtml(effort[2])}。仅用于代码评审，可与提交信息、合并分析使用不同深度。</span>
+          <span class="field-hint">${escapeHtml(effort[2])}。仅用于代码评审，可与提交信息、合并分析使用不同深度。Off 会关闭思考（厂商不支持关闭时忽略）。</span>
         </label>
       </div>
 

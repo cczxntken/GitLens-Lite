@@ -5,7 +5,7 @@ export const AnthropicApiVersion = '2023-06-01';
 const MaxTokens = 8192;
 
 // thinking 预算必须严格小于 max_tokens，故最高只到 6144
-const ThinkingBudgets: Record<Exclude<AiReasoningEffort, 'none'>, number> = {
+const ThinkingBudgets: Record<Exclude<AiReasoningEffort, 'none' | 'off'>, number> = {
   low: 1024,
   medium: 2048,
   high: 4096,
@@ -49,7 +49,7 @@ export function anthropicBody(input: {
     messages: [{ role: 'user', content: input.user }],
     stream: input.stream,
   };
-  if (input.effort !== 'none') {
+  if (input.effort !== 'none' && input.effort !== 'off') {
     body.thinking = { type: 'enabled', budget_tokens: ThinkingBudgets[input.effort] };
   }
   return body;

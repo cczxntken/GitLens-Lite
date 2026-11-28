@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   aiHttpErrorHint,
   AiProviders,
+  AiReasoningEfforts,
   baseUrlProtocolError,
   buildCommitPrompt,
   buildReasoningRequest,
@@ -12,14 +13,17 @@ import {
   defaultAiReviewSettings,
   defaultAiSettings,
   getAiProvider,
+  isAiReasoningEffort,
   normalizeAiCodeReviewSettings,
   normalizeAiReviewSettings,
   normalizeAiSettings,
+  reasoningInstruction,
   resolveAiProviderConfig,
   resolveAiRuntimeConfig,
   type AiProviderId,
   type AiSettings,
 } from '../../src/ai/providers';
+import { anthropicBody } from '../../src/ai/anthropic';
 import {
   buildCodeReviewPrompt,
   buildCommitReviewPrompt,
@@ -397,6 +401,52 @@ test('思考程度映射到厂商参数', () => {
   assert.deepEqual(buildReasoningRequest('qwen', 'high', false), {});
   assert.deepEqual(buildReasoningRequest('qwen', 'none', false), {});
   assert.deepEqual(buildReasoningRequest('custom', 'high'), {});
+});
+
+test('思考程度 Off 档关闭厂商思考参数', () => {
+  assert.equal(isAiReasoningEffort('off'), true);
+  assert.equal(AiReasoningEfforts[0]?.id, 'off');
+
+  assert.deepEqual(buildReasoningRequest('deepseek', 'off'), { thinking: { type: 'disabled' } });
+  assert.deepEqual(buildReasoningRequest('openai', 'off'), { reasoning_effort: 'none' });
+  assert.deepEqual(buildReasoningRequest('opencodeGo', 'off'), { reasoning_effort: 'none' });
+  assert.deepEqual(buildReasoningRequest('qwen', 'off', true), { enable_thinking: false });
+  // Off 是关闭参数，非流式也必须下发，否则非流式请求（提交信息、合并解决）等于没关思考
+  assert.deepEqual(buildReasoningRequest('qwen', 'off', false), { enable_thinking: false });
+  // Grok 无关闭档，Gemini/custom 走默认空参数，均不下发思考开关
+  assert.deepEqual(buildReasoningRequest('grok', 'off'), {});
+  assert.deepEqual(buildReasoningRequest('gemini', 'off'), {});
+
+  assert.ok(reasoningInstruction('off').length > 0);
+  assert.notEqual(reasoningInstruction('off'), reasoningInstruction('none'));
+});
+
+test('思考程度 Off 档可保存且不回落默认值', () => {
+  assert.equal(normalizeAiSettings({ reasoningEffort: 'off' }).reasoningEffort, 'off');
+  assert.equal(normalizeAiReviewSettings({ reasoningEffort: 'off' }).reasoningEffort, 'off');
+  assert.equal(normalizeAiCodeReviewSettings({ reasoningEffort: 'off' }).reasoningEffort, 'off');
+  assert.equal(normalizeAiSettings({ reasoningEffort: 'bogus' }).reasoningEffort, 'medium');
+});
+
+test('Anthropic 协议在 Off 档不下发 thinking', () => {
+  const body = anthropicBody({
+    model: 'claude-sonnet-4-5',
+    system: 'system prompt',
+    user: 'user prompt',
+    effort: 'off',
+    stream: true,
+  });
+  assert.equal('thinking' in body, false);
+  assert.equal(body.max_tokens, 8192);
+});
+
+test('HTTP 400 提示指向思考档位与模型参数兼容性', () => {
+  const hint = aiHttpErrorHint('openai', 'https://api.openai.com/v1', 400);
+  assert.match(hint, /400/);
+  assert.match(hint, /思考档位/);
+  assert.match(aiHttpErrorHint('grok', 'https://api.x.ai/v1', 400), /思考档位/);
+  // 400 分支不得覆盖既有鉴权诊断
+  assert.match(aiHttpErrorHint('qwen', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 401), /按量付费 sk- Key/);
 });
 
 test('合并分析提示词与结论解析', () => {

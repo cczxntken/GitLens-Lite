@@ -12,7 +12,7 @@ export type AiCommitFormat = 'conventional' | 'simple' | 'detailed' | 'custom';
 
 export type AiLanguage = 'zh-CN' | 'en';
 
-export type AiReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'max';
+export type AiReasoningEffort = 'off' | 'none' | 'low' | 'medium' | 'high' | 'max';
 
 export interface AiModelPreset {
   id: string;
@@ -63,7 +63,7 @@ export interface AiCodeReviewSettings {
   reasoningEffort: AiReasoningEffort;
 }
 
-export const AiUserAgent = 'gitlens-lite/1.23.0';
+export const AiUserAgent = 'gitlens-lite/1.24.0';
 
 const ProviderList: AiProviderDefinition[] = [
   {
@@ -284,7 +284,8 @@ export const AiLanguages: ReadonlyArray<{ id: AiLanguage; label: string }> = [
 ];
 
 export const AiReasoningEfforts: ReadonlyArray<{ id: AiReasoningEffort; label: string; description: string }> = [
-  { id: 'none', label: 'None', description: '不启用额外思考（最快，部分厂商仍会思考）' },
+  { id: 'off', label: 'Off', description: '完全关闭模型思考，直接输出。厂商不支持关闭时会忽略该设置（Grok 4.7/4.6 无关闭档、Gemini 与 Claude 5.x 思考常开）。' },
+  { id: 'none', label: 'None', description: '最低思考预算（部分厂商仍会思考）' },
   { id: 'low', label: 'Low', description: '少量思考，适合简单任务' },
   { id: 'medium', label: 'Medium', description: '平衡速度与质量' },
   { id: 'high', label: 'High', description: '更深入的推理，适合复杂审查' },
@@ -406,7 +407,9 @@ export function isAiLanguage(value: unknown): value is AiLanguage {
 }
 
 export function isAiReasoningEffort(value: unknown): value is AiReasoningEffort {
-  return value === 'none' || value === 'low' || value === 'medium' || value === 'high' || value === 'max';
+  return (
+    value === 'off' || value === 'none' || value === 'low' || value === 'medium' || value === 'high' || value === 'max'
+  );
 }
 
 export function getAiProvider(id: AiProviderId): AiProviderDefinition {
@@ -578,6 +581,21 @@ export function buildReasoningRequest(
   effort: AiReasoningEffort,
   stream = true,
 ): Record<string, unknown> {
+  if (effort === 'off') {
+    switch (provider) {
+      case 'deepseek':
+        return { thinking: { type: 'disabled' } };
+      case 'openai':
+      case 'opencodeGo':
+        return { reasoning_effort: 'none' };
+      case 'qwen':
+        // false 是关闭参数，非流式也需下发；true 才依赖流式
+        return { enable_thinking: false };
+      // Grok 4.7/4.6 没有关闭档，传 none 会 INVALID_ARGUMENT，故不下发
+      default:
+        return {};
+    }
+  }
   switch (provider) {
     case 'deepseek':
       return effort === 'none'
@@ -600,6 +618,8 @@ export function buildReasoningRequest(
 
 export function reasoningInstruction(effort: AiReasoningEffort): string {
   switch (effort) {
+    case 'off':
+      return 'Do not think step by step; answer directly and concisely.';
     case 'none':
       return 'Keep thinking minimal; answer directly and concisely.';
     case 'low':
@@ -622,6 +642,10 @@ export function chatCompletionsUrl(baseUrl: string): string {
 
 // 把网关返回的状态码翻译成可定位的配置指引（尤其是端点与 Key 不配套），不是兜底换端点重试。
 export function aiHttpErrorHint(provider: AiProviderId, baseUrl: string, status: number): string {
+  // 400 多为参数不被该模型接受（例如不支持所选思考档位），与端点/Key 无关
+  if (status === 400) {
+    return '请求参数被拒绝（HTTP 400）：可能是当前模型不支持所选思考档位（例如 GPT-6.2 系列拒绝 reasoning_effort=none）、模型名不被该端点支持，或请求体含该模型不接受的参数。';
+  }
   if (provider === 'qwen') {
     if (status === 401 || status === 403) {
       return `鉴权失败，通常不是 Key 写错而是 Base URL 与 API Key 不配套（当前端点 ${baseUrl}）。Token Plan sk-sp- Key 用 https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1；阿里云百炼站 Token Plan 用 https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1；按量付费 sk- Key 用 https://dashscope.aliyuncs.com/compatible-mode/v1；Coding Plan 用 https://coding.dashscope.aliyuncs.com/v1；国际站用 https://dashscope-intl.aliyuncs.com/compatible-mode/v1。`;
