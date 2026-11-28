@@ -360,7 +360,10 @@ export class AiMergeService {
     token?: CancellationToken,
   ): Promise<string> {
     const staged = await repository.getStagedChanges();
-    if (staged == null) {
+    if (!staged.ok) {
+      throw new AiGenerationError(`读取暂存内容失败：${staged.message}`, 'response');
+    }
+    if (staged.changes == null) {
       throw new AiGenerationError('没有可用于生成合并提交信息的已暂存内容。', 'response');
     }
     return this._resolver.generateCommitMessage(
@@ -368,7 +371,7 @@ export class AiMergeService {
       reasoningEffort,
       config,
       apiKey,
-      staged,
+      staged.changes,
       context,
       token,
     );

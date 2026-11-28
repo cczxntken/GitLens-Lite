@@ -17,6 +17,7 @@ import type { AnnotationsController } from '../annotations/annotationsController
 import { Config } from '../config';
 import { Commands, ContextKeys } from '../constants';
 import { formatRelativeDate, truncateText } from '../git/formats';
+import { isSamePath } from '../git/paths';
 import type {
   GitBranch,
   GitCommit,
@@ -96,6 +97,17 @@ function readArgs(value: unknown): CommandArgs {
     if (typeof item === 'string') result[key] = item;
   }
   if (typeof source.line === 'number') result.line = source.line;
+
+  // SCM 标题栏按钮传入 SourceControl / SourceControlResourceState，rootUri 指向该仓库根目录。
+  if (result.fsPath == null) {
+    const uri =
+      source.rootUri instanceof Uri
+        ? source.rootUri
+        : source.resourceUri instanceof Uri
+          ? source.resourceUri
+          : undefined;
+    if (uri != null) result.fsPath = uri.fsPath;
+  }
   return result;
 }
 
@@ -140,10 +152,23 @@ async function getCurrentLineInfo(): Promise<LineInfo | undefined> {
 
 async function requireRepository(args: CommandArgs = {}): Promise<GitRepository | undefined> {
   const repository = await getRepository(args);
-  if (repository == null) {
-    void window.showWarningMessage('GitLens Lite: 当前没有可用的 Git 仓库。');
+  if (repository != null) return repository;
+
+  const repositories = GitService.repositories;
+  if (repositories.length > 1) {
+    const picked = await window.showQuickPick(
+      repositories.map(item => ({
+        label: item.name,
+        description: item.displayPath,
+        repository: item,
+      })),
+      { placeHolder: '选择要操作的 Git 仓库', matchOnDescription: true },
+    );
+    return picked?.repository;
   }
-  return repository;
+
+  void window.showWarningMessage('GitLens Lite: 当前没有可用的 Git 仓库。');
+  return undefined;
 }
 
 function ensureTrusted(action: string): boolean {
@@ -402,11 +427,6 @@ async function pickCommitFile(repository: GitRepository, details: GitCommitDetai
   }
 }
 
-function isSamePath(left: string, right: string): boolean {
-  // Windows 路径大小写不敏感，且 Uri.fsPath 会把盘符转为小写；path.relative 统一分隔符与大小写。
-  return path.relative(left, right) === '';
-}
-
 async function applyCommitMessage(root: string, message: string): Promise<boolean> {
   try {
     const extension = extensions.getExtension<GitExtensionExports>('vscode.git');
@@ -577,7 +597,12 @@ export function registerCommands(dependencies: CommandServices): Disposable {
       }
 
       const staged = await repository.getStagedChanges();
-      if (staged == null) {
+      if (!staged.ok) {
+        void window.showErrorMessage(`GitLens Lite: 读取暂存内容失败：${truncateText(staged.message, 500)}`);
+        return;
+      }
+      const changes = staged.changes;
+      if (changes == null) {
         void window.showInformationMessage('GitLens Lite: 请先在“更改”中暂存要提交的内容。');
         return;
       }
@@ -610,7 +635,7 @@ export function registerCommands(dependencies: CommandServices): Disposable {
           async () => {
             setCommitMessageGenerating(true);
             try {
-              return await services.ai.generate(settings, config, apiKey, staged, cancellation.token);
+              return await services.ai.generate(settings, config, apiKey, changes, cancellation.token);
             } finally {
               // 请求结束立即恢复按钮，避免后续写入提交框或错误提示期间仍显示停止按钮。
               endCommitMessageGeneration(cancellation);

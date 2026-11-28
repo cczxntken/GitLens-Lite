@@ -49,6 +49,8 @@ import {
   parseTags,
   shortSha,
 } from '../git/parsers';
+import { isSamePath } from '../git/paths';
+import { resolveStagedChanges, type GitStagedChangesResult } from '../git/staged';
 import { Logger } from '../log';
 import { GitCli, type GitRunOptions } from './gitCli';
 
@@ -98,13 +100,6 @@ export interface GitFileLens {
   commit?: GitCommit;
   commitCount: number;
   authorCount: number;
-}
-
-export interface GitStagedChanges {
-  files: string[];
-  stat: string;
-  patch: string;
-  branch?: string;
 }
 
 export class GitRepository {
@@ -331,9 +326,9 @@ export class GitRepository {
     return mergeNameStatus(files, statuses);
   }
 
-  async getStagedChanges(): Promise<GitStagedChanges | undefined> {
+  async getStagedChanges(): Promise<GitStagedChangesResult> {
     const [names, stat, patch, branch] = await Promise.all([
-      this._run(['diff', '--cached', '--name-only', '-z'], { allowFailure: true }),
+      this._run(['diff', '--cached', '--name-only', '-z'], { allowFailure: true, timeout: 30_000 }),
       this._run(['diff', '--cached', '--stat', '--no-color', '--no-ext-diff'], { allowFailure: true }),
       this._run(['diff', '--cached', '--no-color', '--no-ext-diff', '--unified=3'], {
         allowFailure: true,
@@ -342,17 +337,12 @@ export class GitRepository {
       }),
       this.getCurrentBranch(),
     ]);
-    if (!names.ok) return undefined;
 
-    const files = names.stdout.split(NullSeparator).filter(Boolean);
-    if (files.length === 0) return undefined;
-
-    return {
-      files,
-      stat: stat.ok ? stat.stdout.trim() : '',
-      patch: patch.ok ? patch.stdout : '',
-      branch,
-    };
+    const result = resolveStagedChanges(names, stat, patch, branch);
+    if (!result.ok) {
+      Logger.error('GitRepository.getStagedChanges', `${this.root}: ${result.message}`);
+    }
+    return result;
   }
 
   async getFileHistory(fsPath: string, limit: number): Promise<GitCommit[]> {
@@ -1176,11 +1166,12 @@ class GitServiceImpl {
       const repository = await this.resolveRepository(editor.document.uri);
       if (repository != null) return repository;
     }
-    return this._lastRepository() ?? this._repositories[0];
+    if (this._repositories.length === 1) return this._repositories[0];
+    return this._lastRepository();
   }
 
   findRepository(root: string): GitRepository | undefined {
-    return this._repositories.find(repo => repo.root === root);
+    return this._repositories.find(repo => isSamePath(repo.root, root));
   }
 
   refresh(): void {
