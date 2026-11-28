@@ -81,6 +81,55 @@
       .join('');
   }
 
+  function modelPresetsFor(provider) {
+    return provider.modelPresets || [];
+  }
+
+  function presetOptionHtml(preset, matched) {
+    const text = preset.label ? `${preset.label} · ${preset.id}` : preset.id;
+    return `<option value="${escapeHtml(preset.id)}"${preset.id === matched ? ' selected' : ''}>${escapeHtml(text)}</option>`;
+  }
+
+  // 按 group 首次出现顺序归并：有 group 的渲染为 optgroup，无 group 的平铺
+  function modelPresetOptions(provider, current) {
+    const presets = modelPresetsFor(provider);
+    const matched = presets.some(preset => preset.id === current) ? current : '';
+    const groups = new Map();
+    for (const preset of presets) {
+      const key = preset.group || '';
+      const bucket = groups.get(key);
+      if (bucket == null) groups.set(key, [preset]);
+      else bucket.push(preset);
+    }
+    const customOption = `<option value=""${matched === '' ? ' selected' : ''}>自定义（手动输入）</option>`;
+    const body = Array.from(groups.entries())
+      .map(([group, items]) => {
+        const options = items.map(preset => presetOptionHtml(preset, matched)).join('');
+        return group === '' ? options : `<optgroup label="${escapeHtml(group)}">${options}</optgroup>`;
+      })
+      .join('');
+    return customOption + body;
+  }
+
+  // 没有预置目录的服务商（纯自定义）不渲染下拉，保持手动输入
+  function modelPresetField(provider, selectId, current) {
+    if (modelPresetsFor(provider).length === 0) return '';
+    return `<label class="field">
+          <span class="field-label">模型预设</span>
+          <select id="${escapeHtml(selectId)}" class="select-input">${modelPresetOptions(provider, current)}</select>
+          <span class="field-hint">从预置列表选择会填入下方模型输入框；也可直接改模型名，等价于「自定义」。</span>
+        </label>`;
+  }
+
+  function syncModelPreset(selectId, value) {
+    const select = document.getElementById(selectId);
+    if (!(select instanceof HTMLSelectElement)) return;
+    const matched = Array.prototype.some.call(select.options, option => option.value !== '' && option.value === value)
+      ? value
+      : '';
+    select.value = matched;
+  }
+
   function keyState(tab, providerId) {
     const states =
       tab === 'general'
@@ -155,6 +204,7 @@
           <span class="field-hint">${escapeHtml(provider.description)}${provider.apiKeyUrl ? ` · <button class="link-btn" data-action="openDocs" data-url="${escapeHtml(provider.apiKeyUrl)}">获取 API Key ${icon('external')}</button>` : ''}</span>
         </label>
         ${generalBaseUrlField(provider)}
+        ${modelPresetField(provider, 'general-model-preset', generalDraft.models[generalDraft.provider] || provider.defaultModel)}
         <label class="field">
           <span class="field-label">模型</span>
           <input id="general-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(generalDraft.models[generalDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.modelPlaceholder || '例如 gpt-4o-mini')}" />
@@ -237,6 +287,7 @@
           <span class="field-hint">${escapeHtml(provider.description)}${provider.apiKeyUrl ? ` · <button class="link-btn" data-action="openDocs" data-url="${escapeHtml(provider.apiKeyUrl)}">获取 API Key ${icon('external')}</button>` : ''}</span>
         </label>
         ${baseUrlField(provider, data.review.baseUrls)}
+        ${modelPresetField(provider, 'review-model-preset', reviewDraft.models[reviewDraft.provider] || provider.defaultModel)}
         <label class="field">
           <span class="field-label">模型</span>
           <input id="review-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(reviewDraft.models[reviewDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.modelPlaceholder || '例如 gpt-4o-mini')}" />
@@ -301,6 +352,7 @@
           <span class="field-hint">${escapeHtml(provider.description)}${provider.apiKeyUrl ? ` · <button class="link-btn" data-action="openDocs" data-url="${escapeHtml(provider.apiKeyUrl)}">获取 API Key ${icon('external')}</button>` : ''}</span>
         </label>
         ${baseUrlField(provider, data.codeReview.baseUrls)}
+        ${modelPresetField(provider, 'codeReview-model-preset', codeReviewDraft.models[codeReviewDraft.provider] || provider.defaultModel)}
         <label class="field">
           <span class="field-label">模型</span>
           <input id="codeReview-model" class="text-input" type="text" spellcheck="false" autocomplete="off" value="${escapeHtml(codeReviewDraft.models[codeReviewDraft.provider] || provider.defaultModel)}" placeholder="${escapeHtml(provider.modelPlaceholder || '例如 gpt-4o-mini')}" />
@@ -490,6 +542,31 @@
       render();
       return;
     }
+    if (target.id === 'general-model-preset' && target instanceof HTMLSelectElement) {
+      // 只回填模型输入框，不整体重渲染，避免打断正在编辑的字段
+      if (target.value) {
+        generalDraft.models[generalDraft.provider] = target.value;
+        const input = document.getElementById('general-model');
+        if (input instanceof HTMLInputElement) input.value = target.value;
+      }
+      return;
+    }
+    if (target.id === 'review-model-preset' && target instanceof HTMLSelectElement) {
+      if (target.value) {
+        reviewDraft.models[reviewDraft.provider] = target.value;
+        const input = document.getElementById('review-model');
+        if (input instanceof HTMLInputElement) input.value = target.value;
+      }
+      return;
+    }
+    if (target.id === 'codeReview-model-preset' && target instanceof HTMLSelectElement) {
+      if (target.value) {
+        codeReviewDraft.models[codeReviewDraft.provider] = target.value;
+        const input = document.getElementById('codeReview-model');
+        if (input instanceof HTMLInputElement) input.value = target.value;
+      }
+      return;
+    }
     if (target.id === 'general-format') {
       generalDraft.format = target.value;
       render();
@@ -529,6 +606,7 @@
     if (!(target instanceof HTMLInputElement) && !(target instanceof HTMLTextAreaElement)) return;
     if (target.id === 'general-model') {
       generalDraft.models[generalDraft.provider] = target.value;
+      syncModelPreset('general-model-preset', target.value);
     } else if (target.id === 'general-base') {
       generalDraft.baseUrls[generalDraft.provider] = target.value;
     } else if (target.id === 'general-custom-format') {
@@ -537,10 +615,12 @@
       generalDraft.apiKey = target.value;
     } else if (target.id === 'review-model') {
       reviewDraft.models[reviewDraft.provider] = target.value;
+      syncModelPreset('review-model-preset', target.value);
     } else if (target.id === 'review-rules') {
       reviewDraft.rules = target.value;
     } else if (target.id === 'codeReview-model') {
       codeReviewDraft.models[codeReviewDraft.provider] = target.value;
+      syncModelPreset('codeReview-model-preset', target.value);
     } else if (target.id === 'codeReview-rules') {
       codeReviewDraft.rules = target.value;
     } else if (target.id === 'codeReview-prompt') {

@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { test } from 'node:test';
 import {
   aiHttpErrorHint,
+  AiProviders,
   baseUrlProtocolError,
   buildCommitPrompt,
   buildReasoningRequest,
@@ -1205,4 +1206,98 @@ test('streamAiChat 将 Anthropic 流式 error 事件抛为未被包装的 AiGene
   } finally {
     await server.close();
   }
+});
+
+test('配置了预设的服务商都提供完整的模型预设目录', () => {
+  const configured = AiProviders.filter(provider => provider.modelPresets != null);
+  assert.equal(configured.length, 7);
+  for (const provider of configured) {
+    const presets = provider.modelPresets ?? [];
+    assert.ok(presets.length >= 2, `${provider.id} 的预设数量应不少于 2`);
+    const ids = presets.map(preset => preset.id);
+    assert.equal(new Set(ids).size, ids.length, `${provider.id} 的预设 ID 重复`);
+    for (const preset of presets) {
+      assert.ok(preset.id.length > 0, `${provider.id} 存在空预设 ID`);
+      assert.equal(preset.id, preset.id.trim(), `${provider.id} 的预设 ID 含前后空白`);
+      // label 改为可选：省略时下拉只显示模型 ID
+      if (preset.label !== undefined) {
+        assert.ok(preset.label.trim().length > 0, `${provider.id} 的 ${preset.id} 标签为空`);
+      }
+      if (preset.group !== undefined) {
+        assert.equal(typeof preset.group, 'string', `${provider.id} 的 ${preset.id} 分组类型错误`);
+        assert.ok(preset.group.trim().length > 0, `${provider.id} 的 ${preset.id} 分组为空字符串`);
+      }
+    }
+    // 下拉按代际/家族分组：deepseek 只有两代，其余服务商至少两组
+    const groups = new Set(presets.map(preset => preset.group).filter(group => group != null));
+    assert.ok(groups.size >= 2, `${provider.id} 的分组数量应不少于 2，实际 ${groups.size}`);
+  }
+});
+
+test('自定义（OpenAI 兼容）服务商保持手动输入，不提供预设', () => {
+  assert.equal(getAiProvider('custom').modelPresets, undefined);
+});
+
+test('OpenAI 预设覆盖 GPT-6 全家族', () => {
+  const ids = (getAiProvider('openai').modelPresets ?? []).map(preset => preset.id);
+  assert.ok(ids.includes('gpt-6.2-astra'));
+  assert.ok(ids.includes('gpt-6-luna'));
+  // 6.0 / 6.1 / 6.2 三代全家族，至少 5 个 gpt-6 前缀 ID
+  assert.ok(ids.filter(id => id.startsWith('gpt-6')).length >= 5, '`gpt-6` 前缀预设不足 5 个');
+  // 预设目录与默认模型解耦：默认值（gpt-5.4-mini）不在预设内也属正常，不做强制包含
+});
+
+test('通义千问预设覆盖全部代际与百炼托管 DeepSeek 快照', () => {
+  const presets = getAiProvider('qwen').modelPresets ?? [];
+  const ids = presets.map(preset => preset.id);
+  for (const id of [
+    'qwen4-max',
+    'qwen3.8-max',
+    'qwen3.8-flash',
+    'qwen3.8-2.4t-a95b',
+    'qwen3.7-max-2026-06-08',
+    'qwen3.6-plus',
+    'qwen3.5-397b-a17b',
+    'deepseek-v4.1-flash',
+    'deepseek-v4.1-flash-1017',
+    'deepseek-v4-pro',
+    'deepseek-v4-pro-0813',
+    'deepseek-v4-flash-0731',
+  ]) {
+    assert.ok(ids.includes(id), `qwen 缺少预设 ${id}`);
+  }
+  assert.ok(ids.filter(id => id.startsWith('qwen')).length >= 20, 'qwen 代际预设数量不足');
+  assert.ok(
+    ids.filter(id => id.startsWith('deepseek-')).length >= 5,
+    '百炼托管 DeepSeek 预设数量不足（含快照 ID）',
+  );
+  assert.ok(presets.some(preset => preset.group === '百炼托管 DeepSeek'));
+});
+
+test('OpenCode Go 预设覆盖官方模型端点返回的全部档位', () => {
+  const presets = getAiProvider('opencodeGo').modelPresets ?? [];
+  assert.ok(presets.length >= 30, `opencodeGo 预设数量不足 30，实际 ${presets.length}`);
+  const groups = new Set(presets.map(preset => preset.group));
+  for (const group of ['旗舰', '中档', '成本优先', '免费档']) {
+    assert.ok(groups.has(group), `opencodeGo 缺少分组 ${group}`);
+  }
+});
+
+test('每个服务商的预设都区分最强与最便宜档位', () => {
+  for (const provider of AiProviders.filter(item => item.modelPresets != null)) {
+    const labels = (provider.modelPresets ?? []).map(preset => preset.label ?? '');
+    assert.ok(labels.some(label => label.includes('最强')), `${provider.id} 缺少「最强」档位`);
+    // OpenCode Go 的最低档写作「最低价档（Claude）」而非「最便宜」
+    assert.ok(
+      labels.some(label => label.includes('最便宜') || label.includes('最低价')),
+      `${provider.id} 缺少「最便宜」档位`,
+    );
+  }
+});
+
+test('预设目录与 defaultModel 无关，空默认模型仍有完整预设', () => {
+  // customAnthropic 的 defaultModel 为空却仍提供预设，证明预设不是由默认模型推导出来的
+  const anthropic = getAiProvider('customAnthropic');
+  assert.equal(anthropic.defaultModel, '');
+  assert.ok((anthropic.modelPresets ?? []).length >= 2);
 });

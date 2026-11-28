@@ -264,6 +264,16 @@ activate()
   - **AI 提交信息**：厂商、Base URL（可按服务商配置）、模型、API Key、提交信息格式、自定义格式、输出语言、思考程度。
   - **合并分析**：审核模型厂商/模型、API Key 状态、自定义审核规范、输出语言与**独立的思考程度**。
   - **代码评审**：评审模型厂商/模型、API Key 状态、评审规则、自定义提示词、输出语言与**独立的思考程度**。
+- **模型预设下拉**：模型字段上方渲染下拉，选项为「自定义（手动输入）」+ 该服务商的预置模型。厂商定义通过 `AiProviderDefinition.modelPresets`（`{ id, label?, group? }[]`）声明预置项，是预设清单的单一数据源，payload 透传给 Webview，视图层不硬编码任何模型 ID；`group` 渲染为 `<optgroup>`（顺序按首次出现分组），每项展示 `档位说明 · 模型ID`，无 `label` 时只显示 `id`，首项固定为「自定义（手动输入）」；选中预置项写入 `settings.models[provider]`，手动改写模型名回落到自定义（下拉显示「自定义（手动输入）」）。三个 Tab（提交信息 / 合并分析 / 代码评审）行为一致；「自定义（OpenAI 兼容）」无预置项，仅手动输入。
+- 预置模型清单（各服务商按代际分组列出全量文本模型；按 2026-11-28 官方文档整理，厂商迭代后需复核。已排除 Responses-only 型号（`gpt-*-pro`、`*-codex`、`*-healthcare`、`*-cyber`）、已下线型号（`qwen4-max-preview`、`qwen-turbo`、`qwen3-coder-plus`、`deepseek-chat`、`grok-4`、`gemini-3.5-pro`、`claude-sonnet-4-5`）、三方直供（`vanchin/*`、`siliconflow/*`）与 embedding/decision/图像/语音模型）：
+  - `deepseek`：V4.1（当前代）→ `deepseek-flash`；V4（上一代）→ `deepseek-v4-pro`、`deepseek-v4-flash`
+  - `openai`：GPT-6.2 → `gpt-6.2-astra`、`gpt-6.2-sol`；GPT-6.1 → `gpt-6.1-sol`、`gpt-6.1-terra`；GPT-6.0 → `gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna`；GPT-5.6 → `gpt-5.6-sol`、`gpt-5.6-terra`、`gpt-5.6-luna`；GPT-5.x 旧档 → `gpt-5.5`、`gpt-5.4`、`gpt-5.4-mini`、`gpt-5.4-nano`、`gpt-5.2`、`gpt-5.1`
+  - `grok`：4.7/4.6 → `grok-4.7`、`grok-4.6`；4.5/4.3 → `grok-4.5`、`grok-4.3`；4.20 → `grok-4.20-0309-reasoning`、`grok-4.20-0309-non-reasoning`、`grok-4.20-multi-agent`；Build → `grok-build-0.1`
+  - `gemini`：4 → `gemini-4-carbon`、`gemini-4-argon`、`gemini-4-neon`、`gemini-4-hydrogen`；3.8 → `gemini-3.8-flash`、`gemini-3.8-flash-lite`；3.5 → `gemini-3.5-flash`、`gemini-3.5-flash-lite`；3.1 → `gemini-3.1-pro-preview`、`gemini-3.1-flash-lite`
+  - `opencodeGo`：旗舰 → `qwen4-max`、`kimi-k3.1-pro`、`gemini-4-argon`、`grok-4.7`、`glm-5.3`、`step-5-preview`、`deepseek-v4-pro`、`qwen3.8-max`、`kimi-k3`、`gpt-6-luna`；中档 → `mimo-v2.6-pro`、`minimax-m3`、`qwen3.7-plus`、`muse-spark-1.3-contributor`、`muse-spark-1.2-contributor`、`hy4`、`hy4-preview`、`kimi-k2.7-code`、`gpt-5.6-luna`；成本优先 → `glm-5.3-flash`、`deepseek-v4.1-flash`、`mimo-v2.6-flash`、`qwen3.8-flash`、`minimax-m3.1-flash`、`hy3`、`longcat-2.5`、`claude-haiku-5-5`；免费档 → `beam-free`、`iceman-contributor-free`、`hungerg-free`、`hy4-flash-free`
+  - `qwen`：Qwen4/3.8 → `qwen4-max`、`qwen3.8-max`、`qwen3.8-flash`、`qwen3.8-2.4t-a95b`、`qwen3.8-27b`；Qwen3.7 → `qwen3.7-max`、`qwen3.7-max-2026-06-08`、`qwen3.7-plus`、`qwen3.7-flash`；Qwen3.6/3.5 → `qwen3.6-plus`、`qwen3.6-flash`、`qwen3.6-35b-a3b`、`qwen3.6-27b`、`qwen3.5-plus`、`qwen3.5-flash`、`qwen3.5-397b-a17b`、`qwen3.5-122b-a10b`、`qwen3.5-35b-a3b`、`qwen3.5-27b`；百炼托管 DeepSeek → `deepseek-v4.1-flash`、`deepseek-v4.1-flash-1017`、`deepseek-v4-pro`、`deepseek-v4-pro-0813`、`deepseek-v4-flash-0731`；通用别名 → `qwen-max`、`qwen-plus`、`qwen-flash`、`qwen-long`；代码专用 → `qwen3-coder-flash`
+  - `customAnthropic`：Claude 5.2 → `claude-fable-5-2`、`claude-mythos-5-2`；5.5 主力 → `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`；5.x 旧档 → `claude-fable-5-1`、`claude-opus-5`、`claude-sonnet-5`；4.x → `claude-opus-4-8`、`claude-opus-4-7`、`claude-sonnet-4-6`、`claude-haiku-4-5`
+  - `custom`：无预置项，仅手动输入
 - 厂商默认值：
   - DeepSeek `https://api.deepseek.com` / `deepseek-flash`
   - OpenAI `https://api.openai.com/v1` / `gpt-5.4-mini`

@@ -1,6 +1,7 @@
 import {
   AiProviders,
   type AiCodeReviewSettings,
+  type AiModelPreset,
   type AiProviderDefinition,
   type AiReviewSettings,
   type AiSettings,
@@ -392,6 +393,7 @@ export interface AiSettingsPanelPayload {
     editableBaseUrl?: boolean;
     baseUrlHint?: string;
     modelPlaceholder?: string;
+    modelPresets?: ReadonlyArray<AiModelPreset>;
   }>;
   general: {
     settings: AiSettings;
@@ -434,6 +436,7 @@ export async function createAiSettingsPayload(
       editableBaseUrl: provider.editableBaseUrl,
       baseUrlHint: provider.baseUrlHint,
       modelPlaceholder: provider.modelPlaceholder,
+      modelPresets: provider.modelPresets,
     })),
     general: { settings: general, apiKeyStates },
     review: { settings: review, apiKeyStates, baseUrls: general.baseUrls },

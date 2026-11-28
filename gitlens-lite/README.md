@@ -100,7 +100,7 @@ npm run compile
 
 ```bash
 npm run package
-code --install-extension gitlens-lite-1.21.1.vsix
+code --install-extension gitlens-lite-1.23.0.vsix
 ```
 
 安装后重新加载窗口，打开任意 Git 仓库中的文件即可看到行尾追溯；SCM 侧边栏会出现 **GitLens Lite** 的仓库、提交、分支、文件历史、行历史等视图。
@@ -170,6 +170,15 @@ AI 提交信息设置通过 **AI 提交信息设置** 面板完成：
 
 - 支持厂商：DeepSeek、OpenAI、Grok、OpenCode Go、Gemini、通义千问 (Qwen)、自定义（OpenAI 兼容）、自定义（Anthropic 兼容）。
 - 模型名称可编辑，默认值（基于 2026-11-10 官方文档）分别为 `deepseek-flash`、`gpt-5.4-mini`、`grok-4.7`、`glm-5.3-flash`、`gemini-3-flash`、`qwen-plus`。
+- **模型预设**：模型字段上方提供「模型预设」下拉，按服务商分代际分组列出各代全量文本模型（不再只收录精选款），选中即填入模型输入框；也可直接修改模型名（等价于选择自定义）。AI 提交信息、合并分析、代码评审三个设置页行为一致；「自定义（OpenAI 兼容）」不提供预设，仅手动输入。下拉按分组渲染为 `<optgroup>`，每项展示「档位说明 · 模型ID」，无说明时只显示模型 ID，首项固定为「自定义（手动输入）」。清单按 2026-11-28 官方文档整理，已排除 Responses-only 型号、已下线型号与三方直供型号：
+  - **DeepSeek**：V4.1（当前代）→ `deepseek-flash`；V4（上一代）→ `deepseek-v4-pro`、`deepseek-v4-flash`
+  - **OpenAI**：GPT-6.2 → `gpt-6.2-astra`、`gpt-6.2-sol`；GPT-6.1 → `gpt-6.1-sol`、`gpt-6.1-terra`；GPT-6.0 → `gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna`；GPT-5.6 → `gpt-5.6-sol`、`gpt-5.6-terra`、`gpt-5.6-luna`；GPT-5.x 旧档 → `gpt-5.5`、`gpt-5.4`、`gpt-5.4-mini`、`gpt-5.4-nano`、`gpt-5.2`、`gpt-5.1`
+  - **Grok (xAI)**：4.7/4.6 → `grok-4.7`、`grok-4.6`；4.5/4.3 → `grok-4.5`、`grok-4.3`；4.20 → `grok-4.20-0309-reasoning`、`grok-4.20-0309-non-reasoning`、`grok-4.20-multi-agent`；Build → `grok-build-0.1`
+  - **Gemini**：4 → `gemini-4-carbon`、`gemini-4-argon`、`gemini-4-neon`、`gemini-4-hydrogen`；3.8 → `gemini-3.8-flash`、`gemini-3.8-flash-lite`；3.5 → `gemini-3.5-flash`、`gemini-3.5-flash-lite`；3.1 → `gemini-3.1-pro-preview`、`gemini-3.1-flash-lite`
+  - **OpenCode Go**：旗舰 → `qwen4-max`、`kimi-k3.1-pro`、`gemini-4-argon`、`grok-4.7`、`glm-5.3`、`step-5-preview`、`deepseek-v4-pro`、`qwen3.8-max`、`kimi-k3`、`gpt-6-luna`；中档 → `mimo-v2.6-pro`、`minimax-m3`、`qwen3.7-plus`、`muse-spark-1.3-contributor`、`muse-spark-1.2-contributor`、`hy4`、`hy4-preview`、`kimi-k2.7-code`、`gpt-5.6-luna`；成本优先 → `glm-5.3-flash`、`deepseek-v4.1-flash`、`mimo-v2.6-flash`、`qwen3.8-flash`、`minimax-m3.1-flash`、`hy3`、`longcat-2.5`、`claude-haiku-5-5`；免费档 → `beam-free`、`iceman-contributor-free`、`hungerg-free`、`hy4-flash-free`
+  - **通义千问 (Qwen)**：Qwen4/3.8 → `qwen4-max`、`qwen3.8-max`、`qwen3.8-flash`、`qwen3.8-2.4t-a95b`、`qwen3.8-27b`；Qwen3.7 → `qwen3.7-max`、`qwen3.7-max-2026-06-08`、`qwen3.7-plus`、`qwen3.7-flash`；Qwen3.6/3.5 → `qwen3.6-plus`、`qwen3.6-flash`、`qwen3.6-35b-a3b`、`qwen3.6-27b`、`qwen3.5-plus`、`qwen3.5-flash`、`qwen3.5-397b-a17b`、`qwen3.5-122b-a10b`、`qwen3.5-35b-a3b`、`qwen3.5-27b`；百炼托管 DeepSeek → `deepseek-v4.1-flash`、`deepseek-v4.1-flash-1017`、`deepseek-v4-pro`、`deepseek-v4-pro-0813`、`deepseek-v4-flash-0731`；通用别名 → `qwen-max`、`qwen-plus`、`qwen-flash`、`qwen-long`；代码专用 → `qwen3-coder-flash`
+  - **自定义（Anthropic 兼容）**：Claude 5.2 → `claude-fable-5-2`、`claude-mythos-5-2`；5.5 主力 → `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`；5.x 旧档 → `claude-fable-5-1`、`claude-opus-5`、`claude-sonnet-5`；4.x → `claude-opus-4-8`、`claude-opus-4-7`、`claude-sonnet-4-6`、`claude-haiku-4-5`
+  - **自定义（OpenAI 兼容）**：无预设，仅手动输入
 - **Base URL 可按服务商分别配置**：通义千问 (Qwen)、“自定义（OpenAI 兼容）”与“自定义（Anthropic 兼容）”的 Base URL 可在设置页编辑，其余厂商使用固定端点，留空表示使用厂商默认端点。API Key 在 `https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key` 获取，`sk-` 开头，认证头为 `Authorization: Bearer <key>`。**Base URL 与 API Key 必须配套**：Key 与地域、计费方式（按量计费 / Token Plan / Coding Plan）绑定，跨地域或跨套餐使用会返回 401。Qwen 端点按场景选择（抓取时间 2026-11-27，以官方文档为准）：
   - Token Plan（`sk-sp-` Key，千问AI平台站）：`https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1`（默认值）
   - 按量付费（`sk-` Key，中国大陆）：`https://dashscope.aliyuncs.com/compatible-mode/v1`

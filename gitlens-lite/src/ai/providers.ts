@@ -14,6 +14,14 @@ export type AiLanguage = 'zh-CN' | 'en';
 
 export type AiReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'max';
 
+export interface AiModelPreset {
+  id: string;
+  /** 档位说明，如「最新最强」；省略时下拉只显示模型 ID */
+  label?: string;
+  /** 下拉分组（optgroup）名称，如「Qwen3.7」；省略时平铺显示 */
+  group?: string;
+}
+
 export interface AiProviderDefinition {
   id: AiProviderId;
   label: string;
@@ -25,6 +33,7 @@ export interface AiProviderDefinition {
   baseUrlHint?: string;
   protocol?: 'openai' | 'anthropic';
   modelPlaceholder?: string;
+  modelPresets?: ReadonlyArray<AiModelPreset>;
 }
 
 export interface AiSettings {
@@ -54,7 +63,7 @@ export interface AiCodeReviewSettings {
   reasoningEffort: AiReasoningEffort;
 }
 
-export const AiUserAgent = 'gitlens-lite/1.21.1';
+export const AiUserAgent = 'gitlens-lite/1.23.0';
 
 const ProviderList: AiProviderDefinition[] = [
   {
@@ -64,6 +73,12 @@ const ProviderList: AiProviderDefinition[] = [
     baseUrl: 'https://api.deepseek.com',
     defaultModel: 'deepseek-flash',
     apiKeyUrl: 'https://platform.deepseek.com/api_keys',
+    // 模型预设目录：ID 取自 2026-11-28 各厂商官方文档核实结果，仅用于设置页下拉快速填入模型输入框，不参与默认值推导。
+    modelPresets: [
+      { id: 'deepseek-flash', label: '最新最强 / 本代最便宜', group: 'V4.1（当前代）' },
+      { id: 'deepseek-v4-pro', label: '上一代最强', group: 'V4（上一代）' },
+      { id: 'deepseek-v4-flash', label: '兼容别名', group: 'V4（上一代）' },
+    ],
   },
   {
     id: 'openai',
@@ -72,6 +87,24 @@ const ProviderList: AiProviderDefinition[] = [
     baseUrl: 'https://api.openai.com/v1',
     defaultModel: 'gpt-5.4-mini',
     apiKeyUrl: 'https://platform.openai.com/api-keys',
+    modelPresets: [
+      { id: 'gpt-6.2-astra', label: '最新最强', group: 'GPT-6.2（最新）' },
+      { id: 'gpt-6.2-sol', label: '中档 · 性价比', group: 'GPT-6.2（最新）' },
+      { id: 'gpt-6.1-sol', group: 'GPT-6.1' },
+      { id: 'gpt-6.1-terra', group: 'GPT-6.1' },
+      { id: 'gpt-6-astra', group: 'GPT-6.0' },
+      { id: 'gpt-6-sol', group: 'GPT-6.0' },
+      { id: 'gpt-6-luna', label: '本代最便宜', group: 'GPT-6.0' },
+      { id: 'gpt-5.6-sol', label: '上一代最强', group: 'GPT-5.6（上一代）' },
+      { id: 'gpt-5.6-terra', group: 'GPT-5.6（上一代）' },
+      { id: 'gpt-5.6-luna', group: 'GPT-5.6（上一代）' },
+      { id: 'gpt-5.5', group: 'GPT-5.x 旧档' },
+      { id: 'gpt-5.4', group: 'GPT-5.x 旧档' },
+      { id: 'gpt-5.4-mini', group: 'GPT-5.x 旧档' },
+      { id: 'gpt-5.4-nano', group: 'GPT-5.x 旧档' },
+      { id: 'gpt-5.2', group: 'GPT-5.x 旧档' },
+      { id: 'gpt-5.1', group: 'GPT-5.x 旧档' },
+    ],
   },
   {
     id: 'grok',
@@ -80,6 +113,16 @@ const ProviderList: AiProviderDefinition[] = [
     baseUrl: 'https://api.x.ai/v1',
     defaultModel: 'grok-4.7',
     apiKeyUrl: 'https://console.x.ai/',
+    modelPresets: [
+      { id: 'grok-4.7', label: '最新最强', group: 'Grok 4.7 / 4.6' },
+      { id: 'grok-4.6', label: '上一代最强', group: 'Grok 4.7 / 4.6' },
+      { id: 'grok-4.5', group: 'Grok 4.5 / 4.3' },
+      { id: 'grok-4.3', label: '本代最便宜', group: 'Grok 4.5 / 4.3' },
+      { id: 'grok-4.20-0309-reasoning', group: 'Grok 4.20' },
+      { id: 'grok-4.20-0309-non-reasoning', group: 'Grok 4.20' },
+      { id: 'grok-4.20-multi-agent', group: 'Grok 4.20' },
+      { id: 'grok-build-0.1', group: 'Grok Build' },
+    ],
   },
   {
     id: 'opencodeGo',
@@ -88,6 +131,39 @@ const ProviderList: AiProviderDefinition[] = [
     baseUrl: 'https://opencode.ai/inference/go/v1',
     defaultModel: 'glm-5.3-flash',
     apiKeyUrl: 'https://opencode.ai/console',
+    modelPresets: [
+      { id: 'qwen4-max', label: '最新最强', group: '旗舰' },
+      { id: 'kimi-k3.1-pro', group: '旗舰' },
+      { id: 'gemini-4-argon', group: '旗舰' },
+      { id: 'grok-4.7', group: '旗舰' },
+      { id: 'glm-5.3', group: '旗舰' },
+      { id: 'step-5-preview', group: '旗舰' },
+      { id: 'deepseek-v4-pro', group: '旗舰' },
+      { id: 'qwen3.8-max', group: '旗舰' },
+      { id: 'kimi-k3', group: '旗舰' },
+      { id: 'gpt-6-luna', group: '旗舰' },
+      { id: 'mimo-v2.6-pro', group: '中档' },
+      { id: 'minimax-m3', group: '中档' },
+      { id: 'qwen3.7-plus', group: '中档' },
+      { id: 'muse-spark-1.3-contributor', group: '中档' },
+      { id: 'muse-spark-1.2-contributor', group: '中档' },
+      { id: 'hy4', group: '中档' },
+      { id: 'hy4-preview', group: '中档' },
+      { id: 'kimi-k2.7-code', group: '中档' },
+      { id: 'gpt-5.6-luna', group: '中档' },
+      { id: 'glm-5.3-flash', group: '成本优先' },
+      { id: 'deepseek-v4.1-flash', group: '成本优先' },
+      { id: 'mimo-v2.6-flash', group: '成本优先' },
+      { id: 'qwen3.8-flash', group: '成本优先' },
+      { id: 'minimax-m3.1-flash', group: '成本优先' },
+      { id: 'hy3', group: '成本优先' },
+      { id: 'longcat-2.5', group: '成本优先' },
+      { id: 'claude-haiku-5-5', label: '最低价档（Claude）', group: '成本优先' },
+      { id: 'beam-free', group: '免费档' },
+      { id: 'iceman-contributor-free', group: '免费档' },
+      { id: 'hungerg-free', group: '免费档' },
+      { id: 'hy4-flash-free', group: '免费档' },
+    ],
   },
   {
     id: 'gemini',
@@ -96,6 +172,18 @@ const ProviderList: AiProviderDefinition[] = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     defaultModel: 'gemini-3-flash',
     apiKeyUrl: 'https://aistudio.google.com/apikey',
+    modelPresets: [
+      { id: 'gemini-4-carbon', label: '最新最强', group: 'Gemini 4（最新）' },
+      { id: 'gemini-4-argon', label: '省 token 旗舰', group: 'Gemini 4（最新）' },
+      { id: 'gemini-4-neon', group: 'Gemini 4（最新）' },
+      { id: 'gemini-4-hydrogen', group: 'Gemini 4（最新）' },
+      { id: 'gemini-3.8-flash', label: '本代 Flash · 性价比', group: 'Gemini 3.8' },
+      { id: 'gemini-3.8-flash-lite', label: '本代最便宜', group: 'Gemini 3.8' },
+      { id: 'gemini-3.5-flash', group: 'Gemini 3.5' },
+      { id: 'gemini-3.5-flash-lite', group: 'Gemini 3.5' },
+      { id: 'gemini-3.1-pro-preview', label: '上一代最强', group: 'Gemini 3.1' },
+      { id: 'gemini-3.1-flash-lite', group: 'Gemini 3.1' },
+    ],
   },
   {
     id: 'qwen',
@@ -104,6 +192,37 @@ const ProviderList: AiProviderDefinition[] = [
     baseUrl: 'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1',
     defaultModel: 'qwen-plus',
     apiKeyUrl: 'https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key',
+    modelPresets: [
+      { id: 'qwen4-max', label: '最新最强', group: 'Qwen4 / Qwen3.8（当前代）' },
+      { id: 'qwen3.8-max', label: '上一代最强', group: 'Qwen4 / Qwen3.8（当前代）' },
+      { id: 'qwen3.8-flash', label: '本代最便宜', group: 'Qwen4 / Qwen3.8（当前代）' },
+      { id: 'qwen3.8-2.4t-a95b', group: 'Qwen4 / Qwen3.8（当前代）' },
+      { id: 'qwen3.8-27b', group: 'Qwen4 / Qwen3.8（当前代）' },
+      { id: 'qwen3.7-max', group: 'Qwen3.7' },
+      { id: 'qwen3.7-max-2026-06-08', group: 'Qwen3.7' },
+      { id: 'qwen3.7-plus', label: '均衡之选', group: 'Qwen3.7' },
+      { id: 'qwen3.7-flash', group: 'Qwen3.7' },
+      { id: 'qwen3.6-plus', group: 'Qwen3.6 / 3.5' },
+      { id: 'qwen3.6-flash', group: 'Qwen3.6 / 3.5' },
+      { id: 'qwen3.6-35b-a3b', group: 'Qwen3.6 / 3.5' },
+      { id: 'qwen3.6-27b', group: 'Qwen3.6 / 3.5' },
+      { id: 'qwen3.5-plus', group: 'Qwen3.6 / 3.5' },
+      { id: 'qwen3.5-flash', group: 'Qwen3.6 / 3.5' },
+      { id: 'qwen3.5-397b-a17b', group: 'Qwen3.6 / 3.5' },
+      { id: 'qwen3.5-122b-a10b', group: 'Qwen3.6 / 3.5' },
+      { id: 'qwen3.5-35b-a3b', group: 'Qwen3.6 / 3.5' },
+      { id: 'qwen3.5-27b', group: 'Qwen3.6 / 3.5' },
+      { id: 'deepseek-v4.1-flash', label: 'DeepSeek · 成本优先', group: '百炼托管 DeepSeek' },
+      { id: 'deepseek-v4.1-flash-1017', label: '快照 1017', group: '百炼托管 DeepSeek' },
+      { id: 'deepseek-v4-pro', label: 'DeepSeek · 旗舰', group: '百炼托管 DeepSeek' },
+      { id: 'deepseek-v4-pro-0813', label: '快照 0813', group: '百炼托管 DeepSeek' },
+      { id: 'deepseek-v4-flash-0731', label: '快照 0731', group: '百炼托管 DeepSeek' },
+      { id: 'qwen-max', group: '通用别名' },
+      { id: 'qwen-plus', group: '通用别名' },
+      { id: 'qwen-flash', group: '通用别名' },
+      { id: 'qwen-long', group: '通用别名' },
+      { id: 'qwen3-coder-flash', group: '代码专用' },
+    ],
     editableBaseUrl: true,
     baseUrlHint:
       '默认千问AI平台 Token Plan 端点（sk-sp- Key）。按量付费 sk- Key 用 https://dashscope.aliyuncs.com/compatible-mode/v1；阿里云百炼站 Token Plan 用 https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1；Coding Plan 用 https://coding.dashscope.aliyuncs.com/v1；国际站用 https://dashscope-intl.aliyuncs.com/compatible-mode/v1。请勿填写 /apps/anthropic/v1（Anthropic 协议端点），如需该端点请改用「自定义（Anthropic 兼容）」。API Key 与端点、计费方式绑定，必须配套使用。',
@@ -129,6 +248,20 @@ const ProviderList: AiProviderDefinition[] = [
     editableBaseUrl: true,
     protocol: 'anthropic',
     modelPlaceholder: '例如 claude-sonnet-4-5',
+    modelPresets: [
+      { id: 'claude-fable-5-2', label: '最新最强', group: 'Claude 5.2（最新）' },
+      { id: 'claude-mythos-5-2', label: '需申请', group: 'Claude 5.2（最新）' },
+      { id: 'claude-opus-5-5', label: '上一代最强', group: 'Claude 5.5 主力' },
+      { id: 'claude-sonnet-5-5', label: '性价比主力', group: 'Claude 5.5 主力' },
+      { id: 'claude-haiku-5-5', label: '本代最便宜', group: 'Claude 5.5 主力' },
+      { id: 'claude-fable-5-1', group: 'Claude 5.x 旧档' },
+      { id: 'claude-opus-5', group: 'Claude 5.x 旧档' },
+      { id: 'claude-sonnet-5', group: 'Claude 5.x 旧档' },
+      { id: 'claude-opus-4-8', group: 'Claude 4.x' },
+      { id: 'claude-opus-4-7', group: 'Claude 4.x' },
+      { id: 'claude-sonnet-4-6', group: 'Claude 4.x' },
+      { id: 'claude-haiku-4-5', group: 'Claude 4.x' },
+    ],
     baseUrlHint:
       '填写服务根地址（如 https://api.anthropic.com）或 /v1 结尾地址，扩展会补全 /v1/messages；也可直接填完整的 /messages 端点，例如千问 Token Plan：https://token-plan.maas.qianwenaiapi.com/apps/anthropic。鉴权使用 x-api-key 头与 anthropic-version: 2023-06-01。',
   },
