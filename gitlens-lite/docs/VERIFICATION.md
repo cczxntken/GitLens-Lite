@@ -1,8 +1,8 @@
 # 验证记录
 
-- 验证时间：2026-11-10
-- 版本：1.18.1（文件/行历史视图使用新的 SCM 视图 ID，修复迁移后不显示）
-- 环境：macOS、Visual Studio Code 1.144.0、Node 25.2.1、Git 2.52.0
+- 验证时间：2026-12-07
+- 版本：1.24.0（移除 AI 合并功能，仅保留 AI 提交信息生成；普通合并冲突面板保留）
+- 环境：macOS、Visual Studio Code、Node 25.2.1、Git 2.52.0
 - 扩展宿主：`/Applications/Visual Studio Code.app/Contents/MacOS/Code`
 
 ## 1. 构建
@@ -11,9 +11,9 @@
 $ npm run compile
 > npm run check-types && node esbuild.mjs
 > tsc -p tsconfig.json --noEmit
-  dist/extension.js      370.7kb
-  dist/extension.js.map  671.0kb
-⚡ Done in ~10ms
+  dist/extension.js      261.3kb
+  dist/extension.js.map  477.5kb
+⚡ Done in ~8ms
 ```
 
 - `tsc` 严格模式零 error；无未处理警告。
@@ -25,8 +25,8 @@ $ npm run compile
 
 ```text
 $ npm run test:unit
-tests 72
-pass 71
+tests 63
+pass 62
 fail 0
 skipped 1
 ```
@@ -81,7 +81,7 @@ Exit code: 0
 | 步骤 | 结果 |
 | --- | --- |
 | 查找并激活 `uncaha.gitlens-lite` | 通过，返回 API 与版本 |
-| 命令注册 | `gitlens-lite.createBranch`、`gitlens-lite.generateCommitMessage`、`gitlens-lite.cancelGenerateCommitMessage`、`gitlens-lite.openAiSettings` 存在于注册命令列表 |
+| 命令注册 | `gitlens-lite.createBranch`、`gitlens-lite.generateCommitMessage`、`gitlens-lite.cancelGenerateCommitMessage`、`gitlens-lite.openAiSettings` 存在于注册命令列表，且已移除的命令不再注册 |
 | `api.getRepositories()` | 发现 1 个仓库，当前分支 `main` |
 | 打开 `a.txt` | 成功 |
 | `api.getBlame(a.txt)` | 4 行，作者 `Test User`，≥2 个 hunk |
@@ -100,7 +100,9 @@ Exit code: 0
 
 测试启动注意：本机环境带有 `ELECTRON_RUN_AS_NODE=1`，会导致 VS Code 以 Node 模式启动并把工作区当作脚本执行；测试脚本启动前显式删除该环境变量。VS Code 可执行文件路径可通过 `VSCODE_EXECUTABLE` 覆盖。
 
-本次 1.18.1 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 提交信息与创建分支命令已注册，`MergeConflictsController`、`BranchDetailsController`、`CommitDetailsController` 在扩展激活时完成依赖注入。
+历史记录（1.18.1）：改动后重新执行 `GitLens Lite 集成测试通过`，`Exit code: 0`。AI 提交信息与创建分支命令已注册，`MergeConflictsController`、`BranchDetailsController`、`CommitDetailsController` 在扩展激活时完成依赖注入。
+
+本次 1.24.0 改动后通过扩展宿主视觉验证流程（`GITLENS_LITE_VISUAL=ai`）完整跑通前置断言（含 `openAiSettings` 存在与旧命令不存在的反向断言）并重拍 `docs/screenshots/ai-settings.png`。
 
 ## 4. 可视化验证
 
@@ -161,10 +163,10 @@ Exit code: 0
 
 ```text
 $ npm run package
-DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.18.1.vsix (41 files, 2.88 MB)
+DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.24.0.vsix (31 files, 1.68 MB)
 ```
 
-- 打包结果：41 个文件，约 2.88 MB（版本 1.18.1）。
+- 打包结果：31 个文件，约 1.68 MB（版本 1.24.0；历史记录 1.18.1 为 41 个文件 / 2.88 MB）。
 - 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。

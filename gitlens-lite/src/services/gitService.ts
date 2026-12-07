@@ -604,15 +604,14 @@ export class GitRepository {
     return { ok: true, message: '' };
   }
 
-  async commitMerge(message?: string): Promise<GitOperationResult> {
+  async commitMerge(): Promise<GitOperationResult> {
     const state = await this.getMergeState();
     if (state == null) return { ok: false, message: '当前没有进行中的合并' };
     if (state.conflicts.length > 0) {
       return { ok: false, message: `仍有 ${state.conflicts.length} 个文件未解决` };
     }
 
-    const commitMessage = message?.trim() ? message : state.proposedMessage;
-    const result = await this._run(['commit', '-m', commitMessage], {
+    const result = await this._run(['commit', '-m', state.proposedMessage], {
       allowFailure: true,
       timeout: 60_000,
     });
