@@ -24,10 +24,10 @@ export function anthropicMessagesUrl(baseUrl: string): string {
   return `${trimmed}/v1/messages`;
 }
 
-export function anthropicHeaders(apiKey: string, stream = false): Record<string, string> {
+export function anthropicHeaders(apiKey: string): Record<string, string> {
   return {
     'Content-Type': 'application/json',
-    Accept: stream ? 'text/event-stream, application/json' : 'application/json',
+    Accept: 'application/json',
     'x-api-key': apiKey.trim(),
     'anthropic-version': AnthropicApiVersion,
     'User-Agent': AiUserAgent,
@@ -75,34 +75,4 @@ export function anthropicResponseContent(text: string): { content: string; reaso
     }
   }
   return { content, reasoning };
-}
-
-export interface AnthropicStreamEvent {
-  text?: string;
-  reasoning?: string;
-  done?: boolean;
-  error?: string;
-}
-
-/** 解析单条 SSE data 负载，未识别的事件返回空对象。 */
-export function anthropicStreamEvent(payload: unknown): AnthropicStreamEvent {
-  if (!isRecord(payload)) return {};
-
-  if (payload.type === 'content_block_delta') {
-    const delta = payload.delta;
-    if (!isRecord(delta)) return {};
-    if (delta.type === 'text_delta' && typeof delta.text === 'string') return { text: delta.text };
-    if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string') return { reasoning: delta.thinking };
-    return {};
-  }
-
-  if (payload.type === 'message_stop') return { done: true };
-
-  if (payload.type === 'error') {
-    const error = payload.error;
-    if (isRecord(error) && typeof error.message === 'string') return { error: error.message };
-    return { error: 'error 事件未携带可读的错误信息。' };
-  }
-
-  return {};
 }

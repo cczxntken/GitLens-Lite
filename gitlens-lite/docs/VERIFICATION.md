@@ -25,9 +25,10 @@ $ npm run compile
 
 ```text
 $ npm run test:unit
-tests 61
-pass 61
+tests 72
+pass 71
 fail 0
+skipped 1
 ```
 
 覆盖：
@@ -45,16 +46,8 @@ fail 0
 - AI 默认厂商/模型、Base URL 校验、OpenAI 兼容 URL、提示词；
 - AI 客户端响应解析、代码围栏清理与 HTTP 错误；
 - AI 设置与 SecretStorage 隔离：API Key 只写入 secrets，不进入 globalState；
-- 审核设置默认值、合并分析提示词、`结论` 行到 verdict 的解析；
-- 代码评审设置默认值与规范化、评审规则/提示词与合并审核设置相互独立；
-- 代码评审提示词（规则、自定义提示词、文件状态与重命名、diff）与 `结论：通过 | 需修改 | 高风险` 解析；
-- 提交评审提示词（提交信息、父提交/根提交/合并提交基线、文件状态、diff）与单次提交评审流式 mock；
-- 代码评审流式请求 mock：content + reasoning_content 解析、模型名与 `stream: true`；
-- 追问提示词：结论、仓库事实、历史问答与当前问题的拼装，问题裁剪；追问流式请求 mock；
 - 提交图：线性历史单车道、合并提交分叉第二车道、多条车道汇入同一提交、空历史的边界；
 - 思考程度到各厂商参数的映射；
-- Markdown 富文本渲染：标题/强调/行内代码、围栏代码块、嵌套列表、表格、引用与分隔线、流式未闭合语法容错、裸 URL 中文标点、原始 HTML 转义与链接协议过滤；
-- 合并分析 SSE 流式解析（content + reasoning_content）；
 - 标准冲突块、diff3、CRLF、多冲突块的解析与写回；
 - AI 冲突解决响应的块数量/冲突标记校验与代码围栏清理；
 - AI 合并提交信息提示词、固定合并标题与正文规范化；
@@ -96,7 +89,6 @@ Exit code: 0
 - `main` 上 main commit + merge feature；
 - `origin` 指向 `.tmp-remote.git` 本地裸仓库，`main` 与 `feature` 已推送并设置上游；
 - `conflict` 分支与 `main` 同时修改 `conflict.txt`、`conflict-two.txt`，用于制造真实合并冲突；
-- `review` 分支在 `main` 之上新增 `review.txt`，用于 AI 代码评审的可视化与端到端验证；
 - 未跟踪文件 `untracked.txt`。
 
 测试步骤与实际结果：
@@ -104,7 +96,7 @@ Exit code: 0
 | 步骤 | 结果 |
 | --- | --- |
 | 查找并激活 `uncaha.gitlens-lite` | 通过，返回 API 与版本 |
-| 命令注册 | `gitlens-lite.aiMergeBranch`、`gitlens-lite.createBranch`、`gitlens-lite.openAiCodeReviewSettings`、`gitlens-lite.cancelGenerateCommitMessage` 存在于注册命令列表 |
+| 命令注册 | `gitlens-lite.aiMergeBranch`、`gitlens-lite.createBranch`、`gitlens-lite.generateCommitMessage`、`gitlens-lite.cancelGenerateCommitMessage` 存在于注册命令列表 |
 | `api.getRepositories()` | 发现 1 个仓库，当前分支 `main` |
 | 打开 `a.txt` | 成功 |
 | `api.getBlame(a.txt)` | 4 行，作者 `Test User`，≥2 个 hunk |
@@ -117,15 +109,13 @@ Exit code: 0
 | `pullBranch` | 当前 `main` 已设置上游，拉取成功 |
 | `pushBranch` | 将非当前 `feature` 推送到本地裸远程成功 |
 | `showMergeConflicts` | 执行真实 `git merge conflict` 产生冲突后，打开“合并冲突 · main ← conflict”面板 |
-| `openAiSettings` | 打开“AI 提交信息设置”面板 |
-| `openAiReviewSettings` | 打开“AI 合并分析设置”标签页 |
-| `openAiCodeReviewSettings` | 打开“AI 代码评审设置”标签页 |
+| `openAiSettings` | 打开“AI 提交信息设置”面板（唯一“提交信息”页） |
 | `api.getStatus(root)` | 含 `untracked.txt`（untracked） |
 | 未跟踪文件 blame | 返回 `undefined` |
 
 测试启动注意：本机环境带有 `ELECTRON_RUN_AS_NODE=1`，会导致 VS Code 以 Node 模式启动并把工作区当作脚本执行；测试脚本启动前显式删除该环境变量。VS Code 可执行文件路径可通过 `VSCODE_EXECUTABLE` 覆盖。
 
-本次 1.18.1 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 合并、创建分支与 AI 代码评审设置命令已注册，`MergeConflictsController`、`BranchDetailsController`、`CommitDetailsController` 在扩展激活时完成依赖注入。
+本次 1.18.1 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 合并与创建分支命令已注册，`MergeConflictsController`、`BranchDetailsController`、`CommitDetailsController` 在扩展激活时完成依赖注入。
 
 ## 4. 可视化验证
 
@@ -143,13 +133,6 @@ Exit code: 0
 - `docs/screenshots/merge-conflicts.png`：合并冲突面板，冲突文件列表、按分支选择的解决按钮、合并编辑器入口、冲突进度与自动生成的合并提交信息。
 - `docs/screenshots/ai-settings.png`：AI 设置面板，厂商/模型/API Key、SecretStorage 说明、提交信息格式与语言。
 - `docs/screenshots/scm-views.png`：SCM 侧边栏中的文件历史/行历史视图（与仓库、提交、分支同组），行历史标题栏显示齿轮设置入口；活动栏不再显示 GitLens Lite 图标。
-- `docs/screenshots/ai-review-settings.png`：AI 设置面板的“合并分析”Tab，审核模型、API Key 状态、独立的思考程度与自定义审核规范。
-- `docs/screenshots/merge-analysis.png`：分支详情的 AI 合并分析区域；当前分支为 review、选中目标分支为 main，文案为“审核将当前分支 review 合并到目标分支 main 的可行性”，完成一次分析后展示“需注意”徽标、6 个执行步骤、思考过程与 Markdown 报告，下方代码评审区域方向一致。
-- `docs/screenshots/ai-code-review-settings.png`：AI 设置面板的“代码评审”Tab，评审模型、API Key 状态、独立思考程度、评审规则与自定义提示词。
-- `docs/screenshots/code-review-result.png`：分支详情的 AI 代码评审区域完成一次评审后的状态；当前分支为 review、选中目标分支为 main，文案为“评审当前分支 review 相对目标分支 main 的差异代码”，含“需修改”结论徽标、评审步骤、变更文件/提交数量与模型信息。
-- `docs/screenshots/commit-code-review.png`：提交详情的 AI 代码评审区域完成一次评审后的状态，含“需修改”结论徽标、5 个执行步骤、根提交基线文案、Markdown 评审报告与模型信息。
-- `docs/screenshots/follow-up-question.png`：合并分析结论下方的“继续提问”区域，展示已发送问题、流式回答与输入框；代码评审区块使用同一套问答组件。
-- `docs/screenshots/commit-follow-up.png`：提交详情的评审结论下方“继续提问”区域，展示已发送问题、流式回答与输入框。
 - `docs/screenshots/commit-list.png`：分支详情的提交记录列表，展示提交图车道（含合并分叉与汇入曲线）、内联引用标签、作者、短哈希与相对时间列。
 - `docs/screenshots/history-target.png`：文件历史展开提交后的文件列表，当前文件 `a.txt` 使用强调色、整名高亮与右侧圆点标记。
 
@@ -165,19 +148,11 @@ AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协�
 - 分支详情面板在 1024px 左右宽度下无横向溢出：标题、徽标、操作按钮、摘要卡片与提交行按预期换行；当前分支隐藏切换/合并/变基/重置/删除按钮。
 - 合并冲突面板显示两项冲突，`使用 main` / `使用 conflict` / `合并编辑器` / `标记已解决` 按钮可点击；通过 CDP 验证“使用当前分支”解决后进度从 0/2 更新为 1/2、2/2，提交按钮由禁用变为可用；`git.openMergeEditor` 能打开 VS Code 三方合并编辑器。
 - 文件历史/行历史视图已并入 SCM 侧边栏，与仓库/提交/分支同组，活动栏不再显示 GitLens Lite 图标；视图标题栏的齿轮按钮可打开 AI 设置面板，该入口通过稳定的 `view/title` 菜单贡献。
-- AI 设置面板 Tab 可切换“AI 提交信息”与“合并分析”，审核设置页显示审核模型、密钥状态、独立思考程度与审核规范。
-- 分支详情合并区域显示 AI 合并分析卡片，包含“分析设置”“AI 分析合并可行性”和可展开的“分析过程与结果”窗口；方向与代码评审一致（当前分支 → 目标分支），AI 合并按钮移至分支操作区。
-- 通过 CDP 配置本地 mock 分析服务并点击“AI 分析合并可行性”：请求按“当前分支 → 目标分支”方向携带 `Target branch (selected, merge destination): main`、`Source branch (current branch to merge into target): review`、1 个当前分支提交与 1 个变更文件；执行步骤全部完成（基线、无潜在冲突、当前分支领先 1 / 目标分支领先 2），流式输出 `结论：需注意`，verdict badge 显示“需注意”，输出窗口自动展开并渲染 Markdown；设置面板 Tab 可在“AI 提交信息”和“合并分析”间切换。AI 合并按钮位于分支操作区（选中分支 → 当前分支），不在分析卡片内。
+- AI 设置面板只有一个“提交信息”页，显示厂商、Base URL、模型、API Key 状态、提交信息格式、输出语言与思考程度。
 - AI 设置面板在设置自定义 Base URL、模型、API Key 后保存成功，API Key 输入框清空并显示“已保存”；清除密钥后重新显示“输入 API Key”。
-- AI 设置面板 Tab 可切换到“代码评审”，显示评审模型、密钥状态、独立思考程度（默认 High）与“评审规则/自定义提示词”两个文本域。
-- 通过 CDP 配置本地 mock OpenAI 兼容服务（`http://127.0.0.1:18999/v1`、`mock-review-model`、`mock-key`），保存通用设置与代码评审设置后关闭设置面板；可视化流程先把当前分支切到 `review`，再打开目标分支 `main` 的详情。点击“AI 评审分支差异”后，请求按“当前分支 → 目标分支”方向携带 1 个变更文件与 1 个提交（user 提示词为 `Target branch (selected, merge destination): main` 与 `Source branch (current branch to merge into target): review`），SSE 流式返回思考内容与报告；面板文案为“评审当前分支 review 相对目标分支 main 的差异代码”，结论徽标显示“需修改”，5 个执行步骤全部完成，`#review-reasoning` 显示“先确认差异文件与提交范围。”，报告包含“## 变更概览”与按严重程度列出的 `review.txt` 问题。
-- 通过 CDP 在合并分析、分支代码评审与提交评审结论下方输入问题并点击“提问”：三个区块各自维护问答历史，回答按 Markdown 流式渲染，输入框在回答期间禁用、完成后恢复；追问请求的 user 内容包含 `=== Repository facts ===`、`=== Review output ===`、`=== Previous follow-up questions ===` 与 `=== Question ===`，system 为原评审 system 追加 `Follow-up questions` 约定。
 - 文件历史/行历史已并入 SCM 侧边栏（仓库、提交、分支之后），活动栏不再显示 GitLens Lite 图标；两份视图标题栏的设置齿轮仍可用。视图 ID 改为 `gitlens-lite.views.scm.fileHistory` / `gitlens-lite.views.scm.lineHistory`，避免沿用旧容器 ID 时被历史视图状态隐藏。
 - 文件历史展开 `second commit` 后，当前文件 `a.txt` 的标签显示为蓝色强调色 + 整名高亮背景 + 右侧蓝色圆点；同提交的 `BallPoolPVPNetMgr.cs` 保持默认样式；行历史复用同一逻辑。
 - 分支详情提交列表在真实仓库上渲染 33 行提交图：线性段为单车道竖线+节点；`merge feature` 行从主车道分叉出紫色第二车道，`feature commit` 位于第二车道，`second commit` 处两条车道汇入同一节点；引用标签（`HEAD`、`main`、`origin/main`、`feature`、`v1.0`）内联显示，作者/短哈希/相对时间成列右对齐。
-- 三处“模型思考过程”窗口在流式输出时自动跟随最新内容：CDP 读取合并分析、分支评审与提交评审的滚动状态均为 `scrollTop=440 / scrollHeight=660 / clientHeight=220`（正好贴底），完成后的区块重渲染仍保持底部；用户上滚时暂停跟随并在重渲染后恢复原位置。
-- 通过 CDP 配置本地 mock OpenAI 兼容服务（`http://127.0.0.1:18999/v1`、`mock-commit-review`、`mock-key`），在提交详情顶部点击“AI 评审”：请求使用代码评审设置（`model=mock-commit-review`、`stream=true`），system 提示词为单次提交评审，user 包含根提交基线、2 个变更文件与完整 diff；面板结论徽标显示“需修改”，5 个执行步骤全部完成，模型思考过程与 Markdown 报告正常渲染，同一套评审设置被分支评审与提交评审复用。
-- 通过 CDP 向真实 Webview 注入 Markdown 样例：标题紫色、加粗橙色、行内代码绿色、链接主题色，表格/代码块/嵌套列表正常；模拟 `codeReviewChunk` 验证 80ms 节流增量渲染与完成态重绘，`#review-result` 无占位符残留。
 - 通过 CDP 配置本地 mock OpenAI 兼容服务并点击 SCM“更改”标题栏的 AI 按钮：生成请求只包含已暂存文件 `ai-staged.txt`，`Authorization: Bearer ...` 正确，返回的信息成功写入原生 SCM 提交框（`feat(ai): 测试生成提交信息`）；测试后已清除 mock 密钥。
 
 ## 5. 验证中发现并修复的问题
@@ -207,7 +182,7 @@ DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlen
 ```
 
 - 打包结果：41 个文件，约 2.88 MB（版本 1.18.1）。
-- 打包内容：`dist/extension.js`、`media/*`（含 `markdown.js` / `markdown.css` / `review.css`）、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
+- 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。
 
@@ -222,6 +197,4 @@ DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlen
 - 未在 Windows/Linux 或远程 SSH 场景实机验证；路径处理使用 `path` 模块与 POSIX 相对路径转换，逻辑上兼容。
 - 未对 10 万行级文件做性能基准；追溯列与热力图采用可视区域切片。
 - 未测试真实 GitHub/GitLab 私有仓库的浏览器跳转（只做 URL 生成，不做网络请求）。
-- 分支评审与合并分析都以当前分支为源、选中分支为目标；AI 合并的实际操作方向相反（选中分支 → 当前分支），入口在分支操作区；提交评审只评审该提交相对第一父提交的差异（根提交与空树比较，合并提交也只评审第一父提交引入的改动）。超出 80,000 字符的 diff 会被截断并在提示词中标注；结论徽标依赖模型输出的“结论”行，缺失时仅显示“已完成”。
-- 代码评审的模型与思考深度只在设置页配置，评审面板不支持运行期临时覆盖（与设计一致）。
 - 未测试多根工作区与 worktree 的交互式操作；仓库发现与 common dir 监听已按 worktree 结构实现。

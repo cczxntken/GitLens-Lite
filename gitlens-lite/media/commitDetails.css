@@ -288,14 +288,6 @@
   color: var(--gl-muted);
 }
 
-.commit-review {
-  margin-top: 26px;
-}
-
-.commit-review .analysis-result {
-  max-height: 420px;
-}
-
 .meta {
   margin-top: 28px;
   padding-top: 18px;

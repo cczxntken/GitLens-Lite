@@ -8,7 +8,7 @@ import {
   type MergeResolutionInput,
   type ParsedMergeConflictFile,
 } from '../ai/mergeResolution';
-import type { AiReasoningEffort, AiReviewSettings, AiRuntimeConfig } from '../ai/providers';
+import type { AiReasoningEffort, AiRuntimeConfig, AiSettings } from '../ai/providers';
 import type { GitOperationResult } from '../git/models';
 import { Logger } from '../log';
 import { AiGenerationError } from '../ai/errors';
@@ -290,7 +290,7 @@ export class AiMergeService {
 
   async resolveTextConflict(
     repository: GitRepository,
-    settings: AiReviewSettings,
+    settings: AiSettings,
     reasoningEffort: AiReasoningEffort,
     config: AiRuntimeConfig,
     apiKey: string,
@@ -352,7 +352,7 @@ export class AiMergeService {
 
   async generateCommitMessage(
     repository: GitRepository,
-    settings: AiReviewSettings,
+    settings: AiSettings,
     reasoningEffort: AiReasoningEffort,
     config: AiRuntimeConfig,
     apiKey: string,

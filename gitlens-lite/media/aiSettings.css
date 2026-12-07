@@ -377,42 +377,6 @@
   border-top: 1px solid var(--gl-border);
 }
 
-.key-state-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
-}
-
-.key-state {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.key-state.configured {
-  color: var(--gl-added);
-  background: color-mix(in srgb, var(--gl-added) 14%, transparent);
-}
-
-.key-state.missing {
-  color: var(--gl-modified);
-  background: color-mix(in srgb, var(--gl-modified) 14%, transparent);
-}
-
-.rules-area {
-  min-height: 190px;
-}
-
-.prompt-area {
-  min-height: 140px;
-}
-
 @media (max-width: 720px) {
   .panel-footer {
     flex-direction: column;

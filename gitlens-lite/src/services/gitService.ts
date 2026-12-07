@@ -6,15 +6,12 @@ import type {
   GitBranch,
   GitBranchMetrics,
   GitChangeHunk,
-  GitCodeReviewContext,
   GitCommit,
   GitCommitDetails,
   GitCommitFile,
-  GitCommitReviewContext,
   GitConflictSide,
   GitConflictStage,
   GitContributor,
-  GitMergeAnalysisContext,
   GitMergeMode,
   GitMergeState,
   GitOperationResult,
@@ -551,158 +548,6 @@ export class GitRepository {
       conflicts,
       resolvedFiles,
       proposedMessage: this._mergeCommitMessage(title, files),
-    };
-  }
-
-  async getMergeAnalysisContext(sourceRef: string, targetRef?: string): Promise<GitMergeAnalysisContext | undefined> {
-    const targetBranch = targetRef ?? (await this.getCurrentBranch());
-    if (!targetBranch) return undefined;
-
-    const [baseResult, countsResult, mergeTreeResult, commitsResult, status] = await Promise.all([
-      this._run(['merge-base', targetBranch, sourceRef], { allowFailure: true }),
-      this._run(['rev-list', '--left-right', '--count', `${targetBranch}...${sourceRef}`], { allowFailure: true }),
-      this._run(
-        ['merge-tree', '--write-tree', '--name-only', '--no-messages', targetBranch, sourceRef],
-        { allowFailure: true, timeout: 60_000 },
-      ),
-      this._run(['log', `--format=${CommitLogFormat}`, '-n', '30', `${targetBranch}..${sourceRef}`], {
-        allowFailure: true,
-      }),
-      this.getStatus(),
-    ]);
-
-    const mergeBase = baseResult.ok ? baseResult.stdout.trim() || undefined : undefined;
-    let ahead = 0;
-    let behind = 0;
-    if (countsResult.ok) {
-      const [left, right] = countsResult.stdout.trim().split(/\s+/).map(Number);
-      behind = Number.isFinite(left) ? left! : 0;
-      ahead = Number.isFinite(right) ? right! : 0;
-    }
-
-    const lines = mergeTreeResult.stdout
-      .split(/\r?\n/)
-      .map(line => line.trim())
-      .filter(Boolean);
-    const conflicts = mergeTreeResult.ok ? [] : lines.slice(1);
-    const conflictScanError =
-      !mergeTreeResult.ok && conflicts.length === 0 ? mergeTreeResult.stderr.trim() || undefined : undefined;
-
-    let sourceDiffStat = '';
-    let targetDiffStat = '';
-    let sourceDiff = '';
-    if (mergeBase) {
-      const [sourceStatResult, targetStatResult, sourceDiffResult] = await Promise.all([
-        this._run(['diff', '--stat', '--no-color', '--no-ext-diff', mergeBase, sourceRef], { allowFailure: true }),
-        this._run(['diff', '--stat', '--no-color', '--no-ext-diff', mergeBase, targetBranch], { allowFailure: true }),
-        this._run(
-          ['diff', '--no-color', '--no-ext-diff', '--unified=3', mergeBase, sourceRef],
-          { allowFailure: true, maxBuffer: 64 * 1024 * 1024, timeout: 30_000 },
-        ),
-      ]);
-      sourceDiffStat = sourceStatResult.ok ? sourceStatResult.stdout.trim() : '';
-      targetDiffStat = targetStatResult.ok ? targetStatResult.stdout.trim() : '';
-      sourceDiff = sourceDiffResult.ok ? sourceDiffResult.stdout : '';
-    }
-
-    return {
-      targetBranch,
-      sourceBranch: sourceRef,
-      mergeBase,
-      ahead,
-      behind,
-      conflicts: conflicts.sort((a, b) => a.localeCompare(b)),
-      conflictScanError,
-      sourceCommits: commitsResult.ok ? parseCommitLog(commitsResult.stdout) : [],
-      sourceDiffStat,
-      targetDiffStat,
-      sourceDiff,
-      workingTreeChanges: status.length,
-    };
-  }
-
-  async getCodeReviewContext(sourceRef: string, targetRef?: string): Promise<GitCodeReviewContext | undefined> {
-    const targetBranch = targetRef ?? (await this.getCurrentBranch());
-    if (!targetBranch) return undefined;
-
-    const baseResult = await this._run(['merge-base', targetBranch, sourceRef], { allowFailure: true });
-    const mergeBase = baseResult.ok ? baseResult.stdout.trim() : '';
-    if (!mergeBase) return undefined;
-
-    const [countsResult, commitsResult, numstat, nameStatus, statResult, diffResult, status] = await Promise.all([
-      this._run(['rev-list', '--left-right', '--count', `${targetBranch}...${sourceRef}`], { allowFailure: true }),
-      this._run(['log', `--format=${CommitLogFormat}`, '-n', '30', `${targetBranch}..${sourceRef}`], {
-        allowFailure: true,
-      }),
-      this._run(['diff', '--numstat', '-z', '-M', mergeBase, sourceRef], { allowFailure: true }),
-      this._run(['diff', '--name-status', '-z', '-M', mergeBase, sourceRef], { allowFailure: true }),
-      this._run(['diff', '--stat', '--no-color', '--no-ext-diff', mergeBase, sourceRef], { allowFailure: true }),
-      this._run(['diff', '--no-color', '--no-ext-diff', '--unified=3', '-M', mergeBase, sourceRef], {
-        allowFailure: true,
-        maxBuffer: 64 * 1024 * 1024,
-        timeout: 30_000,
-      }),
-      this.getStatus(),
-    ]);
-
-    let ahead = 0;
-    let behind = 0;
-    if (countsResult.ok) {
-      const [left, right] = countsResult.stdout.trim().split(/\s+/).map(Number);
-      behind = Number.isFinite(left) ? left! : 0;
-      ahead = Number.isFinite(right) ? right! : 0;
-    }
-
-    return {
-      targetBranch,
-      sourceBranch: sourceRef,
-      mergeBase,
-      ahead,
-      behind,
-      commits: commitsResult.ok ? parseCommitLog(commitsResult.stdout) : [],
-      files: mergeNameStatus(
-        numstat.ok ? parseNumstat(numstat.stdout) : [],
-        nameStatus.ok ? parseNameStatus(nameStatus.stdout) : [],
-      ),
-      diffStat: statResult.ok ? statResult.stdout.trim() : '',
-      diff: diffResult.ok ? diffResult.stdout : '',
-      workingTreeChanges: status.length,
-    };
-  }
-
-  async getCommitReviewContext(sha: string): Promise<GitCommitReviewContext | undefined> {
-    const details = await this.getCommitDetails(sha);
-    if (details == null) return undefined;
-
-    // 合并提交按第一父提交评审，与提交详情的“更改的文件”口径一致；根提交与空树比较。
-    const parent = details.parents[0];
-    const [statResult, diffResult] = await Promise.all([
-      this._run(
-        parent
-          ? ['diff', '--stat', '--no-color', '--no-ext-diff', '-M', parent, sha]
-          : ['diff-tree', '--root', '--stat', '--no-commit-id', '-M', '--no-color', '--no-ext-diff', sha],
-        { allowFailure: true },
-      ),
-      this._run(
-        parent
-          ? ['diff', '--no-color', '--no-ext-diff', '--unified=3', '-M', parent, sha]
-          : ['diff-tree', '--root', '-p', '--no-commit-id', '-M', '--no-color', '--no-ext-diff', '--unified=3', sha],
-        { allowFailure: true, maxBuffer: 64 * 1024 * 1024, timeout: 30_000 },
-      ),
-    ]);
-
-    return {
-      sha: details.sha,
-      shortSha: details.shortSha,
-      subject: details.subject,
-      message: details.message,
-      author: details.author,
-      authorEmail: details.authorEmail,
-      authorDate: details.authorDate,
-      parents: details.parents,
-      files: details.files,
-      diffStat: statResult.ok ? statResult.stdout.trim() : '',
-      diff: diffResult.ok ? diffResult.stdout : '',
     };
   }
 

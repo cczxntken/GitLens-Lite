@@ -60,13 +60,6 @@ function prepareWorkspace() {
   git(['push', '-q', '-u', 'origin', 'main'], workspacePath);
   git(['push', '-q', '-u', 'origin', 'feature'], workspacePath);
 
-  // 相对 main 有独立提交的分支，用于 AI 代码评审的可视化与端到端验证。
-  git(['checkout', '-q', '-b', 'review'], workspacePath);
-  fs.writeFileSync(path.join(workspacePath, 'review.txt'), 'review target\n');
-  git(['add', 'review.txt'], workspacePath);
-  git(['commit', '-q', '-m', 'review commit'], workspacePath);
-  git(['checkout', '-q', 'main'], workspacePath);
-
   // 构造待合并的冲突分支：两个新文件在两边的修改不同。
   for (const name of ['conflict.txt', 'conflict-two.txt']) {
     fs.writeFileSync(path.join(workspacePath, name), 'base\n');

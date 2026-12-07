@@ -1,13 +1,9 @@
 import {
   AiProviders,
-  type AiCodeReviewSettings,
   type AiModelPreset,
   type AiProviderDefinition,
-  type AiReviewSettings,
   type AiSettings,
 } from '../ai/providers';
-import type { MergeVerdict } from '../ai/mergeAnalysis';
-import type { CodeReviewVerdict } from '../ai/codeReview';
 import { Config } from '../config';
 import { ConfigKeys } from '../constants';
 import { authorInitials, formatDateTime, formatRelativeDate } from '../git/formats';
@@ -58,7 +54,6 @@ export interface CommitDetailsPayload {
     deletions: number;
     binary: boolean;
   }>;
-  codeReview?: CodeReviewPayload;
 }
 
 function avatarsEnabled(): boolean {
@@ -69,7 +64,6 @@ export async function createCommitDetailsPayload(
   repository: GitRepository,
   details: GitCommitDetails,
   locale: string,
-  codeReview?: CodeReviewPayload,
 ): Promise<CommitDetailsPayload> {
   const remoteUrls = await repository.getRemoteUrls();
   const hasRemote = getWebRemote(remoteUrls) != null;
@@ -109,7 +103,6 @@ export async function createCommitDetailsPayload(
       deletions: file.deletions,
       binary: file.binary,
     })),
-    codeReview,
   };
 }
 
@@ -123,53 +116,6 @@ export interface BranchCommitPayload {
   relative: string;
   refs: Array<{ type: GitRef['type']; name: string }>;
   isMerge: boolean;
-}
-
-export interface AnalysisStepPayload {
-  id: string;
-  label: string;
-  status: 'pending' | 'running' | 'done' | 'error';
-  detail?: string;
-}
-
-export interface AiQaTurnPayload {
-  id: string;
-  question: string;
-  answer: string;
-  status: 'running' | 'done' | 'cancelled' | 'error';
-  error?: string;
-  startedAt: number;
-  finishedAt?: number;
-}
-
-export interface MergeAnalysisPayload {
-  status: 'idle' | 'running' | 'done' | 'cancelled' | 'error';
-  steps: AnalysisStepPayload[];
-  output: string;
-  reasoning: string;
-  verdict?: MergeVerdict;
-  error?: string;
-  model?: string;
-  providerLabel?: string;
-  startedAt?: number;
-  finishedAt?: number;
-  qa?: AiQaTurnPayload[];
-}
-
-export interface CodeReviewPayload {
-  status: 'idle' | 'running' | 'done' | 'cancelled' | 'error';
-  steps: AnalysisStepPayload[];
-  output: string;
-  reasoning: string;
-  verdict?: CodeReviewVerdict;
-  error?: string;
-  model?: string;
-  providerLabel?: string;
-  fileCount?: number;
-  commitCount?: number;
-  startedAt?: number;
-  finishedAt?: number;
-  qa?: AiQaTurnPayload[];
 }
 
 export interface BranchDetailsPayload {
@@ -201,8 +147,6 @@ export interface BranchDetailsPayload {
     behind: number;
     mergeBase?: string;
   };
-  analysis?: MergeAnalysisPayload;
-  codeReview?: CodeReviewPayload;
   tip: {
     subject: string;
     author: string;
@@ -240,8 +184,6 @@ export async function createBranchDetailsPayload(
   commits: readonly GitCommit[],
   metrics: GitBranchMetrics,
   locale: string,
-  analysis?: MergeAnalysisPayload,
-  codeReview?: CodeReviewPayload,
 ): Promise<BranchDetailsPayload> {
   const [remoteUrls, remotes] = await Promise.all([repository.getRemoteUrls(), repository.getRemotes()]);
   const hasRemote = getWebRemote(remoteUrls) != null;
@@ -281,8 +223,6 @@ export async function createBranchDetailsPayload(
     hasMore: metrics.totalCommits > commits.length,
     hasRemote,
     hasRemotes: remotes.length > 0,
-    analysis,
-    codeReview,
     tracking: {
       hasUpstream: branch.upstream != null,
       ahead: branch.ahead,
@@ -378,11 +318,8 @@ export function createMergeConflictPayload(
 }
 
 
-export type AiSettingsTab = 'general' | 'review' | 'codeReview';
-
 export interface AiSettingsPanelPayload {
   placement: 'panel';
-  activeTab: AiSettingsTab;
   providers: Array<{
     id: AiProviderDefinition['id'];
     label: string;
@@ -399,25 +336,12 @@ export interface AiSettingsPanelPayload {
     settings: AiSettings;
     apiKeyStates: Record<string, boolean>;
   };
-  review: {
-    settings: AiReviewSettings;
-    apiKeyStates: Record<string, boolean>;
-    baseUrls: Record<string, string>;
-  };
-  codeReview: {
-    settings: AiCodeReviewSettings;
-    apiKeyStates: Record<string, boolean>;
-    baseUrls: Record<string, string>;
-  };
 }
 
 export async function createAiSettingsPayload(
   settingsService: AiSettingsService,
-  activeTab: AiSettingsTab,
 ): Promise<AiSettingsPanelPayload> {
   const general = settingsService.getSettings();
-  const review = settingsService.getReviewSettings();
-  const codeReview = settingsService.getCodeReviewSettings();
   const entries = await Promise.all(
     AiProviders.map(async provider => [provider.id, await settingsService.hasApiKey(provider.id)] as const),
   );
@@ -425,7 +349,6 @@ export async function createAiSettingsPayload(
 
   return {
     placement: 'panel',
-    activeTab,
     providers: AiProviders.map(provider => ({
       id: provider.id,
       label: provider.label,
@@ -439,7 +362,5 @@ export async function createAiSettingsPayload(
       modelPresets: provider.modelPresets,
     })),
     general: { settings: general, apiKeyStates },
-    review: { settings: review, apiKeyStates, baseUrls: general.baseUrls },
-    codeReview: { settings: codeReview, apiKeyStates, baseUrls: general.baseUrls },
   };
 }

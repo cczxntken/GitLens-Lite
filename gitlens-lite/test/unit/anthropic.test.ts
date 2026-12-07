@@ -6,7 +6,6 @@ import {
   anthropicHeaders,
   anthropicMessagesUrl,
   anthropicResponseContent,
-  anthropicStreamEvent,
 } from '../../src/ai/anthropic';
 
 test('anthropicMessagesUrl 兼容服务根地址、/v1 与完整端点', () => {
@@ -32,10 +31,6 @@ test('anthropicHeaders 使用 x-api-key 与 anthropic-version', () => {
   assert.equal(plain['Content-Type'], 'application/json');
   assert.equal(plain.Accept, 'application/json');
   assert.equal(plain.Authorization, undefined);
-
-  const streaming = anthropicHeaders('sk-test-key', true);
-  assert.equal(streaming.Accept, 'text/event-stream, application/json');
-  assert.equal(streaming['x-api-key'], 'sk-test-key');
 });
 
 test('anthropicBody 把 system 放顶层并只在启用思考时带 thinking', () => {
@@ -98,32 +93,4 @@ test('anthropicResponseContent 拼接 text 块并把 thinking 放进 reasoning',
   assert.equal(anthropicResponseContent(JSON.stringify({ type: 'error', error: { message: 'boom' } })), undefined);
   assert.equal(anthropicResponseContent(JSON.stringify([1, 2, 3])), undefined);
   assert.deepEqual(anthropicResponseContent(JSON.stringify({ content: [] })), { content: '', reasoning: '' });
-});
-
-test('anthropicStreamEvent 识别增量、结束与错误事件', () => {
-  assert.deepEqual(
-    anthropicStreamEvent({
-      type: 'content_block_delta',
-      index: 0,
-      delta: { type: 'text_delta', text: '你好' },
-    }),
-    { text: '你好' },
-  );
-  assert.deepEqual(
-    anthropicStreamEvent({
-      type: 'content_block_delta',
-      index: 0,
-      delta: { type: 'thinking_delta', thinking: '先想一下。' },
-    }),
-    { reasoning: '先想一下。' },
-  );
-  assert.deepEqual(anthropicStreamEvent({ type: 'message_stop' }), { done: true });
-  assert.deepEqual(
-    anthropicStreamEvent({ type: 'error', error: { type: 'overloaded_error', message: '服务已过载' } }),
-    { error: '服务已过载' },
-  );
-  assert.deepEqual(anthropicStreamEvent({ type: 'message_start', message: { id: 'msg_1' } }), {});
-  assert.deepEqual(anthropicStreamEvent({ type: 'content_block_stop', index: 0 }), {});
-  assert.deepEqual(anthropicStreamEvent({ type: 'content_block_delta', delta: { type: 'input_json_delta' } }), {});
-  assert.deepEqual(anthropicStreamEvent(null), {});
 });

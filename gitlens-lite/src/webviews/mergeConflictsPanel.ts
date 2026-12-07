@@ -10,7 +10,7 @@ import {
   type Disposable,
   type WebviewPanel,
 } from 'vscode';
-import type { AiReviewSettings, AiRuntimeConfig } from '../ai/providers';
+import type { AiRuntimeConfig, AiSettings } from '../ai/providers';
 import { Commands } from '../constants';
 import { truncateText } from '../git/formats';
 import type { GitOperationResult } from '../git/models';
@@ -55,7 +55,7 @@ interface AiMergeRun {
 }
 
 interface AiContext {
-  settings: AiReviewSettings;
+  settings: AiSettings;
   config: AiRuntimeConfig;
   apiKey: string;
 }
@@ -1059,20 +1059,20 @@ export class MergeConflictsController implements Disposable {
   }
 
   private async _getAiContext(): Promise<AiContext | undefined> {
-    const settings = this._aiSettings.getReviewSettings();
-    const config = this._aiSettings.getReviewRuntimeConfig(settings);
+    const settings = this._aiSettings.getMergeSettings();
+    const config = this._aiSettings.getMergeRuntimeConfig(settings);
     if (config.error) {
-      const action = await window.showWarningMessage(`GitLens Lite: ${config.error}`, '打开分析设置');
-      if (action === '打开分析设置') await commands.executeCommand(Commands.openAiReviewSettings);
+      const action = await window.showWarningMessage(`GitLens Lite: ${config.error}`, '打开 AI 设置');
+      if (action === '打开 AI 设置') await commands.executeCommand(Commands.openAiSettings);
       return undefined;
     }
     const apiKey = await this._aiSettings.getApiKey(settings.provider);
     if (apiKey == null) {
       const action = await window.showWarningMessage(
         `GitLens Lite: 尚未配置 ${config.definition.label} 的 API Key。`,
-        '打开分析设置',
+        '打开 AI 设置',
       );
-      if (action === '打开分析设置') await commands.executeCommand(Commands.openAiReviewSettings);
+      if (action === '打开 AI 设置') await commands.executeCommand(Commands.openAiSettings);
       return undefined;
     }
     return { settings, config, apiKey };

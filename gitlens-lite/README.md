@@ -2,7 +2,7 @@
 
 > 参考 GitLens 的视觉样式与分层实现，独立完成的 VS Code Git 增强插件。
 
-GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧边栏历史 + 提交/分支详情”体验：当前行行尾追溯、文件追溯列、热力图、变更高亮、状态栏、悬停、CodeLens、SCM 视图、文件/行历史、提交/分支详情面板、合并冲突处理、AI 合并、分支差异与单次提交的 AI 代码评审（支持基于结论继续追问），以及基于暂存更改的 AI 提交信息生成。
+GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧边栏历史 + 提交/分支详情”体验：当前行行尾追溯、文件追溯列、热力图、变更高亮、状态栏、悬停、CodeLens、SCM 视图、文件/行历史、提交/分支详情面板、合并冲突处理、AI 合并分支（含 AI 自动解决合并冲突与 AI 生成合并提交信息），以及基于暂存更改的 AI 提交信息生成。
 
 
 ## 特性
@@ -29,21 +29,18 @@ GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧�
 - 提交右键菜单（分支/提交视图中的提交节点）、提交详情面板与分支详情面板均支持创建新分支：可从指定提交、分支最新提交或当前 HEAD 创建，并选择“创建并切换”或“仅创建”。
 - **合并冲突工作流**：合并产生冲突时自动打开“合并冲突”面板，列出冲突文件；可逐个选择使用当前分支或合并分支版本、打开 VS Code 三方合并编辑器、或手动编辑后标记已解决。全部解决后可完成合并提交，自动生成提交信息并列出已解决的冲突文件。
 - 展开提交后，文件按“文件类型图标 + 文件名 + 相对路径 + 增删统计”排列，并点击打开对应 diff。
-- **AI 提交信息**：SCM“更改”标题栏新增 AI 按钮，读取**已暂存**的 diff，调用用户配置的模型生成提交信息并写入原生提交框；生成期间按钮切换为停止按钮，再次点击即可取消，生成结束或取消后恢复。支持 DeepSeek、OpenAI、Grok、OpenCode Go、Gemini、通义千问 (Qwen)、自定义 OpenAI 兼容服务与自定义（Anthropic 兼容）服务。
-- **AI 合并分析**：分支详情的合并区域新增“AI 分析合并可行性”，审核**当前分支**合并到**目标分支（选中的分支）**的可行性，收集 merge-base、当前分支提交、领先/落后、潜在冲突与 diff，流式展示分析过程和最终结论；最终输出按 Markdown 富文本渲染，标题、强调、代码、引用与表格使用主题化配色。
-- **AI 代码评审**：分支详情的“AI 代码评审”区域评审**当前分支**相对**目标分支（选中的分支）**引入的差异代码（当前分支准备合并到目标分支，与合并分析方向一致）；提交详情提供“AI 评审”，按第一父提交评审单次提交（根提交与空树比较，合并提交也按第一父提交）。两者都收集变更文件、提交/父提交与 diff，流式输出按严重程度排序的问题清单、影响与修复建议，并从“结论”行解析出通过/需修改/高风险徽标。评审报告同样按 Markdown 富文本渲染；评审规则与提示词、模型与思考程度在设置面板中独立配置。
-- **结论追问**：合并分析、分支代码评审与提交评审完成后，结果下方出现“继续提问”输入框，可基于本次结论继续提问；回答流式渲染 Markdown，并携带最近 6 轮问答历史，Enter 发送、运行中可“停止回答”。
-- **AI 合并**：分支详情操作区提供“AI 合并到当前分支”入口，执行 `git merge --no-commit --no-ff` 后逐块分析文本冲突并精准写回；图片、模型、二进制、单侧删除等无法由 AI 安全合并的资源会在合并冲突面板中逐个请用户选择版本。全部解决后生成固定的 `Merge branch '源分支' into 目标分支` 合并提交标题和 AI 摘要，确认后提交。
-- **AI 设置入口**：SCM 侧边栏中文件历史/行历史视图的标题栏新增齿轮按钮，一键打开 AI 设置面板；设置面板用 Tab 切换“AI 提交信息”“合并分析”和“代码评审”。
+- **AI 提交信息**：SCM“更改”标题栏新增 AI 按钮（命令 `gitlens-lite.generateCommitMessage`），读取**已暂存**的 diff，调用用户配置的模型生成提交信息并写入原生提交框；生成期间按钮切换为停止按钮（命令 `gitlens-lite.cancelGenerateCommitMessage`），再次点击即可取消，生成结束或取消后恢复。使用前需在 AI 设置中配置厂商、模型与 API Key；未暂存内容、尚未配置密钥或配置有误时会提示并可直接打开 AI 设置，存在未解决的合并冲突时提示先解决冲突，调用失败时弹出错误信息并可一键打开 AI 设置。支持 DeepSeek、OpenAI、Grok、OpenCode Go、Gemini、通义千问 (Qwen)、自定义 OpenAI 兼容服务与自定义（Anthropic 兼容）服务。
+- **AI 合并分支**：分支详情操作区的“AI 合并到当前分支”按钮、命令 `gitlens-lite.aiMergeBranch`、分支视图标题栏与分支右键菜单均可发起（发起前校验工作区无已跟踪未提交更改、无进行中的合并、源分支确有领先提交，并确认已配置模型与 API Key），执行 `git merge --no-commit --no-ff` 后逐块分析文本冲突并精准写回；图片、模型、二进制、单侧删除等无法由 AI 安全合并的资源会在合并冲突面板中逐个请用户选择版本。全部解决后生成固定的 `Merge branch '源分支' into 目标分支` 合并提交标题和 AI 摘要，确认后提交；流程可在面板中停止，已解决结果与合并状态保留。
+- **AI 设置入口**：SCM 侧边栏中文件历史/行历史视图的标题栏新增齿轮按钮，一键打开 AI 设置面板；设置面板只有“提交信息”一个配置页。
 - 仓库 → 工作区更改使用同一套文件行布局：文件名在前、相对路径在后，修改/未跟踪状态由 Git 装饰显示。
 - 支持多仓库工作区，自动发现工作区仓库并监听 `.git` 变化刷新。
 
 ### Webview：提交详情、分支详情、合并冲突与 AI 设置
 
-- 提交详情：提交信息、引用标签、作者卡片、统计、文件列表、父提交、复制/比较/远程打开，以及从该提交创建新分支；顶部“AI 评审”按第一父提交评审本次提交，评审结果、执行步骤、模型思考过程与“继续提问”在同一面板展开。
-- 分支详情：分支元信息、上游跟踪、相对当前分支的领先/落后与共同祖先、最新提交、分页提交记录，以及合并/变基/重置等分支操作；提交记录为提交图列表（车道、内联引用、作者/哈希/时间列），AI 合并分析与代码评审结果下方均提供追问输入框。
+- 提交详情：提交信息、引用标签、作者卡片、统计、文件列表、父提交、复制/比较/远程打开，以及从该提交创建新分支。
+- 分支详情：分支元信息、上游跟踪、相对当前分支的领先/落后与共同祖先、最新提交、分页提交记录，以及合并/变基/重置等分支操作；提交记录为提交图列表（车道、内联引用、作者/哈希/时间列）。
 - 合并冲突：冲突列表、按文件选择某一侧版本、打开三方合并编辑器、标记已解决、放弃合并、自动生成合并提交信息；存在冲突时可直接启动“AI 解决冲突”，AI 合并状态、逐文件冲突合并、非文本版本选择、合并提交信息预览与提交都在同一面板完成。
-- AI 设置：Tab 切换“AI 提交信息”“合并分析”和“代码评审”。前者配置模型、密钥、提交格式、输出语言与思考程度；中者配置审核模型、审核规范、输出语言与独立的思考程度，AI 合并的冲突解决与提交信息也使用这一套模型/密钥/语言/思考程度，冲突解决还会使用审核规范；后者配置评审模型、评审规则、自定义提示词、输出语言与独立的思考程度。API Key 只进入 VS Code SecretStorage（OS 钥匙串），不写入设置文件。
+- AI 设置：只有一个“提交信息”配置页，配置厂商、模型、Base URL、API Key、提交信息格式、输出语言与思考程度；AI 合并分支的冲突解决与合并提交信息统一复用这套厂商/模型/API Key。API Key 只进入 VS Code SecretStorage（OS 钥匙串），不写入设置文件。
 
 ![注解效果](docs/screenshots/annotations.png)
 
@@ -56,20 +53,6 @@ GitLens Lite 复刻了 GitLens 社区版最常用的“编辑器内追溯 + 侧�
 ![合并冲突](docs/screenshots/merge-conflicts.png)
 
 ![AI 设置](docs/screenshots/ai-settings.png)
-
-![AI 合并分析设置](docs/screenshots/ai-review-settings.png)
-
-![AI 代码评审设置](docs/screenshots/ai-code-review-settings.png)
-
-![AI 合并分析](docs/screenshots/merge-analysis.png)
-
-![AI 代码评审](docs/screenshots/code-review-result.png)
-
-![提交 AI 代码评审](docs/screenshots/commit-code-review.png)
-
-![基于结论追问](docs/screenshots/follow-up-question.png)
-
-![提交评审追问](docs/screenshots/commit-follow-up.png)
 
 ![SCM 中的文件历史/行历史视图与设置入口](docs/screenshots/scm-views.png)
 
@@ -137,9 +120,8 @@ code --install-extension gitlens-lite-1.24.0.vsix
 | `在浏览器中打开分支` | 根据远程地址生成分支网页链接 |
 | `获取远程更新` | 执行 `git fetch --all --prune` |
 | `AI 生成提交信息` | 根据已暂存的更改调用 AI，生成并填入原生 SCM 提交框；生成期间同一按钮切换为停止按钮 |
+| `停止生成提交信息` | 取消正在进行的 AI 提交信息生成 |
 | `AI 提交信息设置` | 配置 AI 厂商、模型、API Key、提交信息格式、语言与思考程度 |
-| `AI 合并分析设置` | 配置合并审核模型、自定义审核规范与输出语言 |
-| `AI 代码评审设置` | 配置代码评审模型、评审规则、自定义提示词、输出语言与思考程度 |
 | `Git 命令面板` | 常用 Git 操作快捷入口；拉取/推送走扩展，其余命令在终端执行 |
 | `刷新` | 清空缓存并刷新所有视图/面板 |
 
@@ -170,7 +152,7 @@ AI 提交信息设置通过 **AI 提交信息设置** 面板完成：
 
 - 支持厂商：DeepSeek、OpenAI、Grok、OpenCode Go、Gemini、通义千问 (Qwen)、自定义（OpenAI 兼容）、自定义（Anthropic 兼容）。
 - 模型名称可编辑，默认值（基于 2026-11-10 官方文档）分别为 `deepseek-flash`、`gpt-5.4-mini`、`grok-4.7`、`glm-5.3-flash`、`gemini-3-flash`、`qwen-plus`。
-- **模型预设**：模型字段上方提供「模型预设」下拉，按服务商分代际分组列出各代全量文本模型（不再只收录精选款），选中即填入模型输入框；也可直接修改模型名（等价于选择自定义）。AI 提交信息、合并分析、代码评审三个设置页行为一致；「自定义（OpenAI 兼容）」不提供预设，仅手动输入。下拉按分组渲染为 `<optgroup>`，每项展示「档位说明 · 模型ID」，无说明时只显示模型 ID，首项固定为「自定义（手动输入）」。清单按 2026-11-28 官方文档整理，已排除 Responses-only 型号、已下线型号与三方直供型号：
+- **模型预设**：模型字段上方提供「模型预设」下拉，按服务商分代际分组列出各代全量文本模型（不再只收录精选款），选中即填入模型输入框；也可直接修改模型名（等价于选择自定义）；「自定义（OpenAI 兼容）」不提供预设，仅手动输入。下拉按分组渲染为 `<optgroup>`，每项展示「档位说明 · 模型ID」，无说明时只显示模型 ID，首项固定为「自定义（手动输入）」。清单按 2026-11-28 官方文档整理，已排除 Responses-only 型号、已下线型号与三方直供型号：
   - **DeepSeek**：V4.1（当前代）→ `deepseek-flash`；V4（上一代）→ `deepseek-v4-pro`、`deepseek-v4-flash`
   - **OpenAI**：GPT-6.2 → `gpt-6.2-astra`、`gpt-6.2-sol`；GPT-6.1 → `gpt-6.1-sol`、`gpt-6.1-terra`；GPT-6.0 → `gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna`；GPT-5.6 → `gpt-5.6-sol`、`gpt-5.6-terra`、`gpt-5.6-luna`；GPT-5.x 旧档 → `gpt-5.5`、`gpt-5.4`、`gpt-5.4-mini`、`gpt-5.4-nano`、`gpt-5.2`、`gpt-5.1`
   - **Grok (xAI)**：4.7/4.6 → `grok-4.7`、`grok-4.6`；4.5/4.3 → `grok-4.5`、`grok-4.3`；4.20 → `grok-4.20-0309-reasoning`、`grok-4.20-0309-non-reasoning`、`grok-4.20-multi-agent`；Build → `grok-build-0.1`
@@ -191,10 +173,8 @@ AI 提交信息设置通过 **AI 提交信息设置** 面板完成：
   - 错误排查：`401 Incorrect API key provided` 多为“Key 与 Base URL 不配套”（如 Token Plan 的 `sk-sp-` Key 打到按量付费端点），应优先检查套餐与端点是否对应，而非直接认为 Key 失效；`401 InvalidApiKey` 多为误用了其他套餐的 Key；`404` 多为路径错误（例如把 `/apps/anthropic/v1` 当成 OpenAI 端点）。
 - **自定义（Anthropic 兼容）**：用于兼容 `/v1/messages` 的 Anthropic 协议服务（Anthropic Messages API），请求为 `POST <base>/v1/messages`，鉴权头为 `x-api-key: <key>` 与 `anthropic-version: 2023-06-01`。Base URL 填服务根地址（如 `https://api.anthropic.com`）或以 `/v1` 结尾的地址即可，扩展会自动补全 `/v1/messages`，也可直接填完整 `/messages` 端点（例如千问 Token Plan 的 Anthropic 端点 `https://token-plan.maas.qianwenaiapi.com/apps/anthropic`）。思考程度映射为 `thinking.budget_tokens`：Off 与 None 都不发送 `thinking`，Low/Medium/High/Max 依次传 `1024/2048/4096/6144`（均小于 `max_tokens: 8192`），启用 thinking 时不发送 `temperature`。
 - 提交信息格式：Conventional Commits、简洁、详细、自定义提示词；输出语言支持简体中文/English。
-- **思考程度**：提交生成、合并分析与代码评审各自独立设置，均可选 Off / None / Low / Medium / High / Max。Off 完全关闭思考，None 表示最低思考预算；厂商不支持关闭时忽略该档，不报错也不自动降级为其它档位。Off 的下发方式：DeepSeek 传 `thinking: { type: 'disabled' }`，OpenAI / OpenCode Go 传 `reasoning_effort: 'none'`，通义千问 (Qwen) 改用 `enable_thinking: false`（Off 档不受流式限制，流式与非流式都下发，`false` 本身是关闭参数），自定义（Anthropic 兼容）请求体不带 `thinking` 字段（与 None 相同），Grok（4.7/4.6 无关闭档，传 `none` 会 `INVALID_ARGUMENT`）、Gemini 与自定义（OpenAI 兼容）不下发；其余档位由支持 `reasoning_effort` 的厂商直接传参，Qwen 走 `enable_thinking`（其余档位开启，且仅限流式请求；非流式不发送该参数，因为百炼 thinking 模式开启依赖流式输出，非流式带 `enable_thinking: true` 会 `InvalidParameter`），自定义（Anthropic 兼容）走 `thinking.budget_tokens`。请求参数被拒绝（400）时，提示会说明可能是不支持所选思考档位（例如 GPT-6.2 系列拒绝 `reasoning_effort=none`）、模型名不被端点支持或参数不被接受。
-- **合并分析**：可单独选择审核模型，并编辑审核规范；思考程度独立设置（同样支持 Off）；审核方向为当前分支 → 选中分支，会使用 merge-base、领先/落后、潜在冲突、当前分支提交列表、变更统计和当前分支 diff。分支详情中的分析输出可展开查看执行步骤、模型思考过程（厂商返回时）与最终结论。
-- **代码评审**：可单独选择评审模型与思考程度（同样支持 Off），并分别编辑“评审规则”（逐项检查要求）与“自定义提示词”（输出格式与额外要求）。分支评审以当前分支为源、选中分支为目标，使用 merge-base 至当前分支的变更文件、当前分支提交记录、变更统计与 diff；提交评审使用该提交相对第一父提交的变更文件、提交信息、变更统计与 diff；输出可展开查看执行步骤、模型思考过程与评审报告，报告首行的“结论：通过 / 需修改 / 高风险”会渲染为面板徽标。
-- **AI 合并**：沿用“合并分析”的模型、API Key、输出语言与思考程度；冲突解决还会使用审核规范。文本冲突按冲突块发送上下文、当前分支、合并分支与 base，模型只返回每个冲突块的最终内容，插件写回并暂存；图片、模型、二进制、非 UTF-8、超大文件或单侧删除会转为版本选择。合并提交标题固定为 `Merge branch '<源分支>' into <目标分支>`，正文由模型根据合并后的暂存 diff 与冲突处理记录生成。
+- **思考程度**：提交信息生成与 AI 合并分支共用这一项设置，可选 Off / None / Low / Medium / High / Max。Off 完全关闭思考，None 表示最低思考预算；厂商不支持关闭时忽略该档，不报错也不自动降级为其它档位。Off 的下发方式：DeepSeek 传 `thinking: { type: 'disabled' }`，OpenAI / OpenCode Go 传 `reasoning_effort: 'none'`，通义千问 (Qwen) 改用 `enable_thinking: false`（`false` 本身是关闭参数，非流式下发安全且必要），自定义（Anthropic 兼容）请求体不带 `thinking` 字段（与 None 相同），Grok（4.7/4.6 无关闭档，传 `none` 会 `INVALID_ARGUMENT`）、Gemini 与自定义（OpenAI 兼容）不下发；其余档位由支持 `reasoning_effort` 的厂商直接传参，自定义（Anthropic 兼容）走 `thinking.budget_tokens`。当前请求均为非流式；Qwen 非 Off 档不下发 `enable_thinking`（百炼开启 thinking 依赖流式输出），仅通过提示词表达思考程度。请求参数被拒绝（400）时，提示会说明可能是不支持所选思考档位（例如 GPT-6.2 系列拒绝 `reasoning_effort=none`）、模型名不被端点支持或参数不被接受。
+- **AI 合并分支**：统一复用“提交信息”设置里的厂商、模型与 API Key（含输出语言与思考程度）。文本冲突按冲突块发送上下文、当前分支、合并分支与 base，模型只返回每个冲突块的最终内容，插件写回并暂存；图片、模型、二进制、非 UTF-8、超大文件或单侧删除会转为版本选择。合并提交标题固定为 `Merge branch '<源分支>' into <目标分支>`，正文由模型根据合并后的暂存 diff 与冲突处理记录生成。旧版「AI 合并分析 / AI 代码评审」页的模型与合并规则不再使用，AI 合并统一使用「AI 提交信息」设置，合并规则已移除。
 - **API Key 不写入 `settings.json`，也不写入扩展 globalState**；通过 VS Code `SecretStorage` 保存在操作系统钥匙串中（macOS Keychain / Windows Credential Manager / Linux libsecret），设置页面只回显“是否已保存”。
 
 ## 架构
@@ -206,8 +186,8 @@ VS Code API
   ├─ features/         状态栏、悬停、CodeLens、Markdown 构建
   ├─ views/            SCM/TreeDataProvider 与文件/行历史
   ├─ webviews/         提交详情、分支详情、合并冲突、AI 设置、消息协议
-  ├─ services/         Git CLI、仓库发现、缓存、虚拟文档、头像、AI 设置/提交/合并分析/代码评审/追问/AI 合并请求
-  ├─ ai/               厂商定义、默认模型、提交/审核/评审/追问/冲突解决提示词、思考程度与 OpenAI / Anthropic 兼容协议
+  ├─ services/         Git CLI、仓库发现、缓存、虚拟文档、头像、AI 设置/提交信息/AI 合并/冲突解决请求
+  ├─ ai/               厂商定义、默认模型、提交信息/冲突合并提示词、思考程度与 OpenAI / Anthropic 兼容协议
   └─ git/              模型、porcelain 解析、格式化、远程链接、图布局
 ```
 
@@ -222,25 +202,22 @@ VS Code API
 
 ```bash
 npm run compile        # 类型检查 + esbuild 构建
-npm run test:unit      # 61 项解析/格式化/AI 提示词/客户端/流式分析/代码评审/追问/提交图/Markdown 渲染/冲突合并测试
+npm run test:unit      # 解析/格式化/AI 提示词/客户端/提交图/冲突合并测试
 npm run test:integration  # 真实 VS Code 扩展宿主集成测试
 ```
 
-集成测试会在临时 Git 仓库中验证激活、仓库发现、blame、提交详情、视图聚焦、注解开关、diff、分支/合并冲突/AI 设置/AI 代码评审设置面板打开。AI 请求、流式分析、代码评审、冲突块解析与合并提交信息使用本地 mock 服务做单元测试，不会在测试中消耗真实额度。可视化截图来自同一套真实扩展宿主环境。
+集成测试会在临时 Git 仓库中验证激活、仓库发现、blame、提交详情、视图聚焦、注解开关、diff、分支/合并冲突/AI 设置面板打开。AI 请求、冲突块解析与合并提交信息使用本地 mock 服务做单元测试，不会在测试中消耗真实额度。可视化截图来自同一套真实扩展宿主环境。
 
 ## 已知限制
 
-- 专注社区版常用能力；不含 GitLens Pro 的 Launchpad、Worktrees、云补丁、PR 集成；AI 用于提交信息、合并分析、代码评审和 AI 合并。
+- 专注社区版常用能力；不含 GitLens Pro 的 Launchpad、Worktrees、云补丁、PR 集成；AI 用于生成提交信息与 AI 合并分支。
 - 不解析 `git log -L` 的完整补丁内容，行历史仅取涉及的提交。
 - 分支写操作覆盖切换、拉取、推送、合并、变基、重置、重命名、删除与本地跟踪分支创建；推送认证失败时仍可在终端手动执行。
 - 合并冲突处理覆盖 merge/pull 产生的 `MERGE_HEAD` 合并状态；未覆盖 rebase/cherry-pick 冲突，也未实现完整的 Rebase 编辑器。
-- 追问会重新发送该区块的仓库事实（含 diff）与最近 6 轮问答，diff 较大时单次追问的 token 开销接近首次分析；历史回答会按 4,000 字符裁剪。
 - AI 合并固定使用 `--no-ff` 生成合并提交，即使源分支可快进也会保留合并提交；AI 只写回能解析的标准冲突块，无法解析、超大或非文本冲突必须由用户选择版本。
 - 远程分支不能重命名或删除（删除远程分支需要 `git push --delete`，未做可视化封装）。
 - 远程链接支持 GitHub、GitLab、Bitbucket、Azure DevOps 及常见通用 forge；未知域名回退为 `/commit/`、`/blob/` 路径。
 - AI 厂商模型名称可能随服务商更新而变化，可在设置中直接修改模型；自定义（OpenAI 兼容）服务需兼容 `/chat/completions`，自定义（Anthropic 兼容）服务需兼容 `/v1/messages`。
-- AI 合并分析基于 `git merge-tree --write-tree` 做无侵入冲突预检，需要 Git 2.38+；仅分析 merge 场景，不覆盖 rebase/cherry-pick。
-- 部分厂商不返回可读思考过程，分支详情的“模型思考过程”可能为空；执行步骤和最终输出不受影响。
 
 ## 参考
 

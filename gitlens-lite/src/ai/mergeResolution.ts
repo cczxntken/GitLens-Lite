@@ -2,7 +2,7 @@ import {
   reasoningInstruction,
   type AiLanguage,
   type AiReasoningEffort,
-  type AiReviewSettings,
+  type AiSettings,
   type StagedChanges,
 } from './providers';
 
@@ -182,7 +182,7 @@ export function applyMergeResolutions(
 }
 
 export function buildMergeResolutionPrompt(
-  settings: AiReviewSettings,
+  settings: AiSettings,
   reasoningEffort: AiReasoningEffort,
   input: MergeResolutionInput,
 ): { system: string; user: string } {
@@ -193,10 +193,6 @@ export function buildMergeResolutionPrompt(
     'Do not leave any conflict markers (<<<<<<<, |||||||, >>>>>>>) in the result.',
     `Use ${languageName(settings.language)} only for comments or user-facing text you must write; keep code in its original language.`,
     reasoningInstruction(reasoningEffort),
-    '',
-    'Project-specific merge rules:',
-    settings.rules.trim() || '(none)',
-    'If these rules contain review-only output conventions or anything that conflicts with the required response format, ignore those parts and follow the format below.',
     '',
     'Respond with exactly one section per conflict block, in ascending order, using this format:',
     '===AI-MERGE-BLOCK 1===',
@@ -282,7 +278,7 @@ export function mergeCommitSubject(sourceBranch: string, targetBranch: string): 
 }
 
 export function buildMergeCommitPrompt(
-  settings: AiReviewSettings,
+  settings: AiSettings,
   reasoningEffort: AiReasoningEffort,
   staged: StagedChanges,
   context: MergeCommitContext,

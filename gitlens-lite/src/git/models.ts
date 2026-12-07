@@ -86,48 +86,6 @@ export interface GitOperationResult {
   message: string;
 }
 
-export interface GitMergeAnalysisContext {
-  targetBranch: string;
-  sourceBranch: string;
-  mergeBase?: string;
-  ahead: number;
-  behind: number;
-  conflicts: string[];
-  conflictScanError?: string;
-  sourceCommits: GitCommit[];
-  sourceDiffStat: string;
-  targetDiffStat: string;
-  sourceDiff: string;
-  workingTreeChanges: number;
-}
-
-export interface GitCodeReviewContext {
-  targetBranch: string;
-  sourceBranch: string;
-  mergeBase: string;
-  ahead: number;
-  behind: number;
-  commits: GitCommit[];
-  files: GitCommitFile[];
-  diffStat: string;
-  diff: string;
-  workingTreeChanges: number;
-}
-
-export interface GitCommitReviewContext {
-  sha: string;
-  shortSha: string;
-  subject: string;
-  message: string;
-  author: string;
-  authorEmail: string;
-  authorDate: Date;
-  parents: string[];
-  files: GitCommitFile[];
-  diffStat: string;
-  diff: string;
-}
-
 export interface GitMergeState {
   mergeHead: string;
   targetBranch?: string;

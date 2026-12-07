@@ -17,8 +17,8 @@ import {
   buildReasoningRequest,
   chatCompletionsUrl,
   type AiReasoningEffort,
-  type AiReviewSettings,
   type AiRuntimeConfig,
+  type AiSettings,
   type StagedChanges,
 } from '../ai/providers';
 
@@ -67,7 +67,7 @@ export class AiMergeResolverService {
   private readonly _sessionId = randomUUID();
 
   async resolveConflicts(
-    settings: AiReviewSettings,
+    settings: AiSettings,
     reasoningEffort: AiReasoningEffort,
     config: AiRuntimeConfig,
     apiKey: string,
@@ -87,7 +87,7 @@ export class AiMergeResolverService {
   }
 
   async generateCommitMessage(
-    settings: AiReviewSettings,
+    settings: AiSettings,
     reasoningEffort: AiReasoningEffort,
     config: AiRuntimeConfig,
     apiKey: string,
@@ -101,7 +101,7 @@ export class AiMergeResolverService {
   }
 
   private async _complete(
-    settings: AiReviewSettings,
+    settings: AiSettings,
     reasoningEffort: AiReasoningEffort,
     config: AiRuntimeConfig,
     apiKey: string,

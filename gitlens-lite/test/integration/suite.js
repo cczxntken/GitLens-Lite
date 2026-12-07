@@ -6,18 +6,6 @@ const vscode = require('vscode');
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function prepareReviewDirection(root, api) {
-  // 评审/合并分析方向均为当前分支 → 目标分支：先切到 review，再用 main 作为目标分支。
-  try {
-    execFileSync('git', ['merge', '--abort'], { cwd: root, stdio: 'ignore' });
-  } catch {
-    // 没有进行中的合并时忽略。
-  }
-  execFileSync('git', ['checkout', '-q', 'review'], { cwd: root, stdio: 'ignore' });
-  await api.refresh();
-  await delay(800);
-}
-
 async function waitFor(predicate, timeoutMs, label) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -46,8 +34,8 @@ async function run() {
     '应注册创建分支命令',
   );
   assert.ok(
-    registeredCommands.includes('gitlens-lite.openAiCodeReviewSettings'),
-    '应注册 AI 代码评审设置命令',
+    registeredCommands.includes('gitlens-lite.generateCommitMessage'),
+    '应注册 AI 生成提交信息命令',
   );
   assert.ok(
     registeredCommands.includes('gitlens-lite.cancelGenerateCommitMessage'),
@@ -183,26 +171,6 @@ async function run() {
     '打开 AI 提交信息设置面板',
   );
 
-  await vscode.commands.executeCommand('gitlens-lite.openAiReviewSettings');
-  await waitFor(
-    () =>
-      vscode.window.tabGroups.all
-        .flatMap(group => group.tabs)
-        .some(tab => String(tab.label).includes('AI 合并分析设置')),
-    8000,
-    '打开 AI 合并分析设置',
-  );
-
-  await vscode.commands.executeCommand('gitlens-lite.openAiCodeReviewSettings');
-  await waitFor(
-    () =>
-      vscode.window.tabGroups.all
-        .flatMap(group => group.tabs)
-        .some(tab => String(tab.label).includes('AI 代码评审设置')),
-    8000,
-    '打开 AI 代码评审设置',
-  );
-
   const visual = process.env.GITLENS_LITE_VISUAL;
   if (visual) {
     if (visual === 'details') {
@@ -239,35 +207,9 @@ async function run() {
       await vscode.commands.executeCommand('gitlens-lite.openAiSettings');
       await delay(1200);
     }
-    if (visual === 'review') {
-      await vscode.commands.executeCommand('gitlens-lite.openAiReviewSettings');
-      await delay(1200);
-    }
-    if (visual === 'code-review') {
-      await vscode.commands.executeCommand('gitlens-lite.openAiCodeReviewSettings');
-      await delay(1200);
-    }
-    if (visual === 'code-review-panel') {
-      await prepareReviewDirection(root, api);
-      await vscode.commands.executeCommand('gitlens-lite.showBranchDetails', {
-        root,
-        branch: 'main',
-        fullName: 'refs/heads/main',
-      });
-      await delay(1500);
-    }
     if (visual === 'conflict') {
       await vscode.commands.executeCommand('gitlens-lite.showMergeConflicts');
       await delay(1200);
-    }
-    if (visual === 'analysis') {
-      await prepareReviewDirection(root, api);
-      await vscode.commands.executeCommand('gitlens-lite.showBranchDetails', {
-        root,
-        branch: 'main',
-        fullName: 'refs/heads/main',
-      });
-      await delay(1500);
     }
     if (visual === 'branch') {
       await vscode.commands.executeCommand('gitlens-lite.showBranchDetails', {

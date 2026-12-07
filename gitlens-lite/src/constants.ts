@@ -38,8 +38,6 @@ export const Commands = {
   generateCommitMessage: 'gitlens-lite.generateCommitMessage',
   cancelGenerateCommitMessage: 'gitlens-lite.cancelGenerateCommitMessage',
   openAiSettings: 'gitlens-lite.openAiSettings',
-  openAiReviewSettings: 'gitlens-lite.openAiReviewSettings',
-  openAiCodeReviewSettings: 'gitlens-lite.openAiCodeReviewSettings',
   gitCommandPalette: 'gitlens-lite.gitCommandPalette',
   openSettings: 'gitlens-lite.openSettings',
   loadMoreFileHistory: 'gitlens-lite.loadMoreFileHistory',

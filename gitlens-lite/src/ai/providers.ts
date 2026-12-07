@@ -46,23 +46,6 @@ export interface AiSettings {
   reasoningEffort: AiReasoningEffort;
 }
 
-export interface AiReviewSettings {
-  provider: AiProviderId;
-  models: Record<AiProviderId, string>;
-  rules: string;
-  language: AiLanguage;
-  reasoningEffort: AiReasoningEffort;
-}
-
-export interface AiCodeReviewSettings {
-  provider: AiProviderId;
-  models: Record<AiProviderId, string>;
-  rules: string;
-  prompt: string;
-  language: AiLanguage;
-  reasoningEffort: AiReasoningEffort;
-}
-
 export const AiUserAgent = 'gitlens-lite/1.24.0';
 
 const ProviderList: AiProviderDefinition[] = [
@@ -292,93 +275,6 @@ export const AiReasoningEfforts: ReadonlyArray<{ id: AiReasoningEffort; label: s
   { id: 'max', label: 'Max', description: '最大思考深度，延迟与费用最高' },
 ];
 
-export const DefaultReviewRules = [
-  '你是一名资深代码审查与版本管理专家。请评估将源分支合并到目标分支的可行性，并按以下要点审核：',
-  '1. 潜在冲突文件、冲突原因以及解决难度。',
-  '2. 双方改动是否破坏公共接口、数据格式、序列化字段或运行时行为。',
-  '3. 是否可能引入编译、资源加载、性能或平台兼容性回归。',
-  '4. 是否缺少必要的测试、迁移步骤或回滚方案。',
-  '5. 给出明确的合并建议（直接合并 / 先解决冲突 / 先补充测试 / 暂缓合并）。',
-  '',
-  '输出格式：',
-  '结论：安全 | 需注意 | 高风险',
-  '## 冲突分析',
-  '...',
-  '## 风险点',
-  '...',
-  '## 合并建议',
-  '...',
-].join('\n');
-
-export const DefaultCodeReviewRules = [
-  '你是一名资深代码审查专家。请审查当前分支相对目标分支引入的代码差异，只评论差异代码，不要评论未改动的代码。',
-  '具体范围:',
-  '1.代码审查',
-  '- 审查新增、修改与重构代码，识别是否存在逻辑缺陷、边界条件缺失与行为回归风险',
-  '- 发现冗余代码逻辑、重复封装、过度抽象、多余安全防护与伪健壮性代码',
-  '- 识别无效日志输出、无意义兜底、异常处理不当与错误传播不清晰的问题',
-  '',
-  '2.风险评估',
-  '- 关注性能风险、并发风险、状态一致性风险与资源生命周期问题',
-  '- 识别可维护性隐患、可读性退化、职责边界模糊与后续演进成本',
-  '- 评估测试缺口，指出应补充的单元测试、集成测试与回归场景',
-  '',
-  '3.架构与设计判断',
-  '- 从架构层面判断当前实现是否过度设计、抽象不足或拆分不合理',
-  '- 评估设计模式取舍是否得当，是否引入了不必要的复杂度',
-  '- 给出拆分建议、抽象建议与更稳妥的实现方向',
-  '',
-  '4.审查原则',
-  '- 优先找问题：先识别缺陷、风险与不合理之处，再讨论优化建议',
-  '- 以证据说话：所有结论尽量附带文件、行号或具体代码片段引用',
-  '- 按严重程度排序：优先输出会导致错误、回归、性能问题或维护风险的发现',
-  '- 保持克制：只指出有实际影响的问题，避免把个人偏好当成缺陷',
-  '- 不确定时明确说明“待确认”，不要臆测上下文',
-  '',
-  '关注点清单',
-  '1.架构与设计',
-  '- 架构完整性：修改是否破坏既有分层、模块边界与依赖方向',
-  '- 逻辑打洞：是否存在绕过既有流程的旁路实现与局部补丁',
-  '- 设计适度：是否过度设计、过度抽象，引入不必要的复杂度',
-  '- 职责与抽象：代码重复、职责混杂、抽象层次失衡',
-  '',
-  '2.正确性与流程',
-  '- 逻辑通顺：执行流程是否连贯，有无冗余步骤与无意义分支',
-  '- 分支完整性：逻辑是否正确覆盖正常路径与全部条件分支',
-  '- 边界与失败路径：空值、越界、异常与失败回退是否处理完整',
-  '',
-  '3.兜底行为',
-  '- 允许适度的判断,输出错误日志,方便定位.',
-  '- 禁止为了正确而正确的兜底.',
-  '- 如果一处精确的逻辑发生了异常,就应该输出错误日志,而不是为了正确去掩盖问题.',
-  '例如:加载某个资源,没有找到资源导致加载失败.应该直接输出错误日志并且返回空. 而不是去其他目录查找.',
-  '',
-  '4.健壮性与状态',
-  '- 兜底适度：是否存在掩盖真实错误的过度兜底与伪健壮代码',
-  '- 并发与状态：并发访问、状态同步与幂等性是否成立',
-  '',
-  '5.性能开销',
-  '- 性能热点：高频路径上是否存在重复计算',
-  '- 资源开销：无谓分配与 I/O 开销是否可避免',
-  '',
-  '6.可观测性',
-  '- 日志与告警：输出是否有效且必要，有无无效日志',
-  '- 错误处理：异常捕获与错误传播是否清晰、可定位',
-  '',
-  '最终确认',
-  '- 根据第一轮分析出来的问题, 逐一进行真实性验证.',
-  '- 真实性验证时,需要考虑问题是否是故意的设计.',
-].join('\n');
-
-export const DefaultCodeReviewPrompt = [
-  '输出使用 Markdown，要求如下：',
-  '- 采用代码审查思维：先输出结论行，再给出问题、建议与总结。',
-  '- 问题按严重程度从高到低排列，尽量附文件路径与行号。',
-  '- 每条问题需说明：问题是什么、影响是什么、为什么成立、建议如何处理。',
-  '- 若问题较少，明确说明“未发现明显问题”，并补充可优化点。',
-  '- 语言保持专业、简洁、工程化，避免空泛评价。',
-].join('\n');
-
 export const DefaultCustomFormat = [
   '使用以下格式生成提交信息：',
   '<type>(<scope>): <subject>',
@@ -465,54 +361,6 @@ export function normalizeAiSettings(value: unknown): AiSettings {
     baseUrls,
     format: isAiCommitFormat(value.format) ? value.format : defaults.format,
     customFormat: stringValue(value.customFormat, defaults.customFormat),
-    language: isAiLanguage(value.language) ? value.language : defaults.language,
-    reasoningEffort: isAiReasoningEffort(value.reasoningEffort) ? value.reasoningEffort : defaults.reasoningEffort,
-  };
-}
-
-export function defaultAiReviewSettings(): AiReviewSettings {
-  return {
-    provider: 'deepseek',
-    models: normalizeModels(undefined),
-    rules: DefaultReviewRules,
-    language: 'zh-CN',
-    reasoningEffort: 'medium',
-  };
-}
-
-export function normalizeAiReviewSettings(value: unknown): AiReviewSettings {
-  const defaults = defaultAiReviewSettings();
-  if (!isRecord(value)) return defaults;
-
-  return {
-    provider: isAiProviderId(value.provider) ? value.provider : defaults.provider,
-    models: normalizeModels(value.models),
-    rules: stringValue(value.rules, defaults.rules),
-    language: isAiLanguage(value.language) ? value.language : defaults.language,
-    reasoningEffort: isAiReasoningEffort(value.reasoningEffort) ? value.reasoningEffort : defaults.reasoningEffort,
-  };
-}
-
-export function defaultAiCodeReviewSettings(): AiCodeReviewSettings {
-  return {
-    provider: 'deepseek',
-    models: normalizeModels(undefined),
-    rules: DefaultCodeReviewRules,
-    prompt: DefaultCodeReviewPrompt,
-    language: 'zh-CN',
-    reasoningEffort: 'high',
-  };
-}
-
-export function normalizeAiCodeReviewSettings(value: unknown): AiCodeReviewSettings {
-  const defaults = defaultAiCodeReviewSettings();
-  if (!isRecord(value)) return defaults;
-
-  return {
-    provider: isAiProviderId(value.provider) ? value.provider : defaults.provider,
-    models: normalizeModels(value.models),
-    rules: stringValue(value.rules, defaults.rules),
-    prompt: stringValue(value.prompt, defaults.prompt),
     language: isAiLanguage(value.language) ? value.language : defaults.language,
     reasoningEffort: isAiReasoningEffort(value.reasoningEffort) ? value.reasoningEffort : defaults.reasoningEffort,
   };

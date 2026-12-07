@@ -1,24 +1,29 @@
 import type { ExtensionContext } from 'vscode';
 import {
-  normalizeAiCodeReviewSettings,
-  normalizeAiReviewSettings,
   normalizeAiSettings,
-  resolveAiProviderConfig,
   resolveAiRuntimeConfig,
-  type AiCodeReviewSettings,
   type AiProviderId,
-  type AiReviewSettings,
   type AiRuntimeConfig,
   type AiSettings,
 } from '../ai/providers';
 
 const SettingsKey = 'gitlens-lite.ai.settings';
-const ReviewSettingsKey = 'gitlens-lite.ai.review';
-const CodeReviewSettingsKey = 'gitlens-lite.ai.codeReview';
+const LegacySettingsKeys = ['gitlens-lite.ai.review', 'gitlens-lite.ai.codeReview'] as const;
 const ApiKeyPrefix = 'gitlens-lite.ai.apiKey.';
 
 export class AiSettingsService {
-  constructor(private readonly _context: ExtensionContext) {}
+  constructor(private readonly _context: ExtensionContext) {
+    this._cleanupLegacyKeys();
+  }
+
+  private _cleanupLegacyKeys(): void {
+    for (const key of LegacySettingsKeys) {
+      if (this._context.globalState.get(key) === undefined) continue;
+      Promise.resolve(this._context.globalState.update(key, undefined)).catch(error => {
+        console.error('[GitLens Lite] AiSettingsService.cleanupLegacyKeys', key, error);
+      });
+    }
+  }
 
   getSettings(): AiSettings {
     return normalizeAiSettings(this._context.globalState.get(SettingsKey));
@@ -34,34 +39,12 @@ export class AiSettingsService {
     return resolveAiRuntimeConfig(settings);
   }
 
-  getReviewSettings(): AiReviewSettings {
-    return normalizeAiReviewSettings(this._context.globalState.get(ReviewSettingsKey));
+  getMergeSettings(): AiSettings {
+    return this.getSettings();
   }
 
-  async saveReviewSettings(value: AiReviewSettings): Promise<AiReviewSettings> {
-    const settings = normalizeAiReviewSettings(value);
-    await this._context.globalState.update(ReviewSettingsKey, settings);
-    return settings;
-  }
-
-  getReviewRuntimeConfig(settings: AiReviewSettings): AiRuntimeConfig {
-    const general = this.getSettings();
-    return resolveAiProviderConfig(settings.provider, settings.models, general.baseUrls);
-  }
-
-  getCodeReviewSettings(): AiCodeReviewSettings {
-    return normalizeAiCodeReviewSettings(this._context.globalState.get(CodeReviewSettingsKey));
-  }
-
-  async saveCodeReviewSettings(value: AiCodeReviewSettings): Promise<AiCodeReviewSettings> {
-    const settings = normalizeAiCodeReviewSettings(value);
-    await this._context.globalState.update(CodeReviewSettingsKey, settings);
-    return settings;
-  }
-
-  getCodeReviewRuntimeConfig(settings: AiCodeReviewSettings): AiRuntimeConfig {
-    const general = this.getSettings();
-    return resolveAiProviderConfig(settings.provider, settings.models, general.baseUrls);
+  getMergeRuntimeConfig(settings: AiSettings): AiRuntimeConfig {
+    return this.getRuntimeConfig(settings);
   }
 
   async getApiKey(provider: AiProviderId): Promise<string | undefined> {

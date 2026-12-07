@@ -9,13 +9,9 @@ import {
   buildCommitPrompt,
   buildReasoningRequest,
   chatCompletionsUrl,
-  defaultAiCodeReviewSettings,
-  defaultAiReviewSettings,
   defaultAiSettings,
   getAiProvider,
   isAiReasoningEffort,
-  normalizeAiCodeReviewSettings,
-  normalizeAiReviewSettings,
   normalizeAiSettings,
   reasoningInstruction,
   resolveAiProviderConfig,
@@ -25,14 +21,6 @@ import {
 } from '../../src/ai/providers';
 import { anthropicBody } from '../../src/ai/anthropic';
 import {
-  buildCodeReviewPrompt,
-  buildCommitReviewPrompt,
-  codeReviewVerdictLabel,
-  parseCodeReviewVerdict,
-} from '../../src/ai/codeReview';
-import { buildFollowUpPrompt, trimFollowUpQuestion } from '../../src/ai/followUp';
-import { buildMergeReviewPrompt, parseMergeVerdict } from '../../src/ai/mergeAnalysis';
-import {
   applyMergeResolutions,
   buildMergeCommitPrompt,
   buildMergeResolutionPrompt,
@@ -41,13 +29,8 @@ import {
   parseMergeResolutionResponse,
 } from '../../src/ai/mergeResolution';
 import { AiGenerationError } from '../../src/ai/errors';
-import { streamAiChat } from '../../src/services/aiChat';
 import { AiCommitMessageService } from '../../src/services/aiCommitMessage';
-import { AiCodeReviewService } from '../../src/services/aiCodeReview';
-import { AiFollowUpService } from '../../src/services/aiFollowUp';
-import { AiMergeAnalysisService } from '../../src/services/aiMergeAnalysis';
 import { AiMergeResolverService } from '../../src/services/aiMergeResolver';
-import type { GitCodeReviewContext, GitCommitReviewContext, GitMergeAnalysisContext } from '../../src/git/models';
 import { AiSettingsService } from '../../src/services/aiSettings';
 import type { ExtensionContext } from 'vscode';
 
@@ -151,165 +134,6 @@ test('旧版 customBaseUrl 迁移到 custom 槽位且保持原值', () => {
   });
   assert.equal(untouched.baseUrls.custom, '');
   assert.equal(untouched.baseUrls.qwen, 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1');
-});
-
-test('合并分析设置与审核规范默认值', () => {
-  const review = defaultAiReviewSettings();
-  assert.equal(review.provider, 'deepseek');
-  assert.equal(review.reasoningEffort, 'medium');
-  assert.match(review.rules, /结论：安全/);
-  const normalized = normalizeAiReviewSettings({
-    provider: 'openai',
-    models: { openai: 'review-model' },
-    rules: '自定义规则',
-    reasoningEffort: 'high',
-  });
-  assert.equal(normalized.provider, 'openai');
-  assert.equal(normalized.models.openai, 'review-model');
-  assert.equal(normalized.rules, '自定义规则');
-  assert.equal(normalized.reasoningEffort, 'high');
-});
-
-test('代码评审设置与合并审核设置相互独立', () => {
-  const review = defaultAiCodeReviewSettings();
-  assert.equal(review.provider, 'deepseek');
-  assert.equal(review.reasoningEffort, 'high');
-  assert.match(review.rules, /逻辑缺陷/);
-  assert.match(review.prompt, /未发现明显问题/);
-  assert.doesNotMatch(review.rules, /5\.输出要求/);
-
-  const mergeReview = defaultAiReviewSettings();
-  assert.notEqual(review.rules, mergeReview.rules);
-  assert.notEqual(review.prompt, mergeReview.rules);
-
-  const normalized = normalizeAiCodeReviewSettings({
-    provider: 'openai',
-    models: { openai: 'code-review-model' },
-    rules: '自定义评审规则',
-    prompt: '自定义评审提示词',
-    language: 'en',
-    reasoningEffort: 'max',
-  });
-  assert.equal(normalized.provider, 'openai');
-  assert.equal(normalized.models.openai, 'code-review-model');
-  assert.equal(normalized.rules, '自定义评审规则');
-  assert.equal(normalized.prompt, '自定义评审提示词');
-  assert.equal(normalized.language, 'en');
-  assert.equal(normalized.reasoningEffort, 'max');
-  assert.equal(normalized.models.deepseek, review.models.deepseek);
-});
-
-test('代码评审提示词包含规则、提示词、文件与差异', () => {
-  const settings = defaultAiCodeReviewSettings();
-  settings.rules = '重点检查并发与资源释放。';
-  settings.prompt = '只输出高优先级问题。';
-  const context: GitCodeReviewContext = {
-    targetBranch: 'main',
-    sourceBranch: 'feature',
-    mergeBase: 'b'.repeat(40),
-    ahead: 2,
-    behind: 1,
-    commits: [],
-    files: [
-      { path: 'src/new.ts', status: 'added', additions: 12, deletions: 0, binary: false },
-      { path: 'src/old.ts', oldPath: 'src/legacy.ts', status: 'renamed', additions: 3, deletions: 4, binary: false },
-    ],
-    diffStat: ' src/new.ts | 12 ++++++++++++',
-    diff: '+export const value = 1;',
-    workingTreeChanges: 1,
-  };
-  const prompt = buildCodeReviewPrompt(settings, 'high', context);
-  assert.match(prompt.system, /重点检查并发与资源释放/);
-  assert.match(prompt.system, /只输出高优先级问题/);
-  assert.match(prompt.system, /结论：通过/);
-  assert.match(prompt.system, /current branch \(source\)/);
-  assert.match(prompt.system, /Reason deeply/);
-  assert.match(prompt.user, /Target branch \(selected, merge destination\): main/);
-  assert.match(prompt.user, /Source branch \(current branch to merge into target\): feature/);
-  assert.match(prompt.user, /A src\/new\.ts/);
-  assert.match(prompt.user, /R src\/legacy\.ts → src\/old\.ts/);
-  assert.match(prompt.user, /Source commits not in target \(ahead\): 2/);
-  assert.match(prompt.user, /\+export const value = 1;/);
-});
-
-test('提交评审提示词包含提交、父提交、文件与差异', () => {
-  const settings = defaultAiCodeReviewSettings();
-  settings.rules = '重点检查错误处理。';
-  settings.prompt = '只输出阻断性问题。';
-  const context: GitCommitReviewContext = {
-    sha: 'c'.repeat(40),
-    shortSha: 'ccccccc',
-    subject: 'fix: 处理空值',
-    message: 'fix: 处理空值\n\n补充边界判断。',
-    author: 'Test User',
-    authorEmail: 'test@example.com',
-    authorDate: new Date('2026-11-10T12:00:00Z'),
-    parents: ['b'.repeat(40)],
-    files: [
-      { path: 'src/a.ts', status: 'modified', additions: 3, deletions: 2, binary: false },
-      { path: 'logo.png', status: 'added', additions: 0, deletions: 0, binary: true },
-    ],
-    diffStat: ' src/a.ts | 5 +++--',
-    diff: '+const value = 1;',
-  };
-  const prompt = buildCommitReviewPrompt(settings, 'high', context);
-  assert.match(prompt.system, /single Git commit/);
-  assert.match(prompt.system, /重点检查错误处理/);
-  assert.match(prompt.system, /只输出阻断性问题/);
-  assert.match(prompt.system, /结论：通过/);
-  assert.match(prompt.system, /Reason deeply/);
-  assert.match(prompt.user, new RegExp(`Commit: ${context.sha}`));
-  assert.match(prompt.user, /Subject: fix: 处理空值/);
-  assert.match(prompt.user, /Test User <test@example\.com>/);
-  assert.match(prompt.user, /Review base: first parent b{40}/);
-  assert.match(prompt.user, /Merge commit: no/);
-  assert.match(prompt.user, /M src\/a\.ts \(\+3 -2\)/);
-  assert.match(prompt.user, /A logo\.png \(binary\)/);
-  assert.match(prompt.user, /\+const value = 1;/);
-});
-
-test('根提交与合并提交使用不同的评审基线', () => {
-  const settings = defaultAiCodeReviewSettings();
-  const base: GitCommitReviewContext = {
-    sha: 'c'.repeat(40),
-    shortSha: 'ccccccc',
-    subject: 'fix: 处理空值',
-    message: 'fix: 处理空值',
-    author: 'Test User',
-    authorEmail: 'test@example.com',
-    authorDate: new Date('2026-11-10T12:00:00Z'),
-    parents: [],
-    files: [{ path: 'src/a.ts', status: 'added', additions: 1, deletions: 0, binary: false }],
-    diffStat: ' src/a.ts | 1 +',
-    diff: '+const value = 1;',
-  };
-
-  const rootPrompt = buildCommitReviewPrompt(settings, 'medium', base);
-  assert.match(rootPrompt.system, /empty tree for a root commit/);
-  assert.match(rootPrompt.user, /Parents: \(root commit\)/);
-  assert.match(rootPrompt.user, /Review base: root commit \(compared with the empty tree\)/);
-
-  const mergePrompt = buildCommitReviewPrompt(settings, 'medium', {
-    ...base,
-    parents: ['b'.repeat(40), 'd'.repeat(40)],
-  });
-  assert.match(mergePrompt.system, /merge commit reviewed against its first parent/);
-  assert.match(mergePrompt.user, /Review base: first parent b{40}/);
-  assert.match(mergePrompt.user, new RegExp(`Parents: b{40}, d{40}`));
-  assert.match(mergePrompt.user, /Merge commit: yes/);
-});
-
-test('代码评审结论解析与标签', () => {
-  assert.equal(parseCodeReviewVerdict('结论：通过\n## 变更概览'), 'pass');
-  assert.equal(parseCodeReviewVerdict('**结论**：需修改'), 'changes');
-  assert.equal(parseCodeReviewVerdict('结论：高风险'), 'risky');
-  assert.equal(parseCodeReviewVerdict('结论：不通过'), 'risky');
-  assert.equal(parseCodeReviewVerdict('Verdict: changes requested'), 'changes');
-  assert.equal(parseCodeReviewVerdict('conclusion: PASS'), 'pass');
-  assert.equal(parseCodeReviewVerdict('没有结论行'), undefined);
-  assert.equal(codeReviewVerdictLabel('pass'), '通过');
-  assert.equal(codeReviewVerdictLabel('changes'), '需修改');
-  assert.equal(codeReviewVerdictLabel('risky'), '高风险');
 });
 
 test('Anthropic 兼容端点被识别并给出 OpenAI 兼容端点建议', () => {
@@ -423,8 +247,6 @@ test('思考程度 Off 档关闭厂商思考参数', () => {
 
 test('思考程度 Off 档可保存且不回落默认值', () => {
   assert.equal(normalizeAiSettings({ reasoningEffort: 'off' }).reasoningEffort, 'off');
-  assert.equal(normalizeAiReviewSettings({ reasoningEffort: 'off' }).reasoningEffort, 'off');
-  assert.equal(normalizeAiCodeReviewSettings({ reasoningEffort: 'off' }).reasoningEffort, 'off');
   assert.equal(normalizeAiSettings({ reasoningEffort: 'bogus' }).reasoningEffort, 'medium');
 });
 
@@ -447,35 +269,6 @@ test('HTTP 400 提示指向思考档位与模型参数兼容性', () => {
   assert.match(aiHttpErrorHint('grok', 'https://api.x.ai/v1', 400), /思考档位/);
   // 400 分支不得覆盖既有鉴权诊断
   assert.match(aiHttpErrorHint('qwen', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 401), /按量付费 sk- Key/);
-});
-
-test('合并分析提示词与结论解析', () => {
-  const review = defaultAiReviewSettings();
-  review.rules = '重点检查资源加载。';
-  const context: GitMergeAnalysisContext = {
-    targetBranch: 'main',
-    sourceBranch: 'feature',
-    mergeBase: 'a'.repeat(40),
-    ahead: 2,
-    behind: 1,
-    conflicts: ['src/a.ts'],
-    sourceCommits: [],
-    sourceDiffStat: ' src/a.ts | 2 ++',
-    targetDiffStat: '',
-    sourceDiff: '+changed',
-    workingTreeChanges: 0,
-  };
-  const prompt = buildMergeReviewPrompt(review, 'high', context);
-  assert.match(prompt.system, /重点检查资源加载/);
-  assert.match(prompt.system, /current branch \(source\)/);
-  assert.match(prompt.system, /逻辑思维|Reason deeply|verify/i);
-  assert.match(prompt.user, /Target branch \(selected, merge destination\): main/);
-  assert.match(prompt.user, /Source branch \(current branch to merge into target\): feature/);
-  assert.match(prompt.user, /src\/a\.ts/);
-  assert.match(prompt.user, /ahead: 2|Source commits not in target \(ahead\): 2/);
-  assert.equal(parseMergeVerdict('结论：安全\n## 冲突分析'), 'safe');
-  assert.equal(parseMergeVerdict('**结论**：需注意'), 'caution');
-  assert.equal(parseMergeVerdict('ConclUsion: risky'), 'risky');
 });
 
 test('resolveAiRuntimeConfig 校验自定义 Base URL', () => {
@@ -540,165 +333,18 @@ test('AiCommitMessageService 解析 OpenAI 兼容响应并清理代码围栏', a
   }
 });
 
-test('AiCodeReviewService 流式返回评审报告与思考过程', async () => {
-  let body: { model?: string; stream?: boolean } | undefined;
-  const server = await listen((request, response) => {
-    const chunks: Buffer[] = [];
-    request.on('data', chunk => chunks.push(Buffer.from(chunk)));
-    request.on('end', () => {
-      body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
-      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      response.write(
-        `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: '先看差异文件。' } }] })}\n\n`,
-      );
-      response.write(
-        `data: ${JSON.stringify({ choices: [{ delta: { content: '结论：需修改\n## 问题清单\n' } }] })}\n\n`,
-      );
-      response.write(
-        `data: ${JSON.stringify({ choices: [{ delta: { content: '发现一处边界问题。' } }] })}\n\n`,
-      );
-      response.end('data: [DONE]\n\n');
-    });
-  });
-
-  try {
-    const review = defaultAiCodeReviewSettings();
-    review.provider = 'custom';
-    review.models.custom = 'code-review-model';
-    const config = resolveAiProviderConfig('custom', review.models, { custom: server.baseUrl });
-    const context: GitCodeReviewContext = {
-      targetBranch: 'main',
-      sourceBranch: 'feature',
-      mergeBase: 'b'.repeat(40),
-      ahead: 1,
-      behind: 0,
-      commits: [],
-      files: [{ path: 'src/a.ts', status: 'modified', additions: 1, deletions: 0, binary: false }],
-      diffStat: ' src/a.ts | 1 +',
-      diff: '+changed',
-      workingTreeChanges: 0,
-    };
-    const chunks: string[] = [];
-    const reasoningChunks: string[] = [];
-    const service = new AiCodeReviewService();
-    const result = await service.review(review, config, 'test-key', context, {
-      onChunk: text => chunks.push(text),
-      onReasoning: text => reasoningChunks.push(text),
-    });
-    assert.equal(result, '结论：需修改\n## 问题清单\n发现一处边界问题。');
-    assert.equal(chunks.join(''), result);
-    assert.equal(reasoningChunks.join(''), '先看差异文件。');
-    assert.equal(body?.model, 'code-review-model');
-    assert.equal(body?.stream, true);
-  } finally {
-    await server.close();
-  }
-});
-
-test('AiCodeReviewService 评审单个提交并返回报告', async () => {
-  let body: { model?: string; stream?: boolean } | undefined;
-  const server = await listen((request, response) => {
-    const chunks: Buffer[] = [];
-    request.on('data', chunk => chunks.push(Buffer.from(chunk)));
-    request.on('end', () => {
-      body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
-      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      response.write(
-        `data: ${JSON.stringify({ choices: [{ delta: { content: '结论：通过\n## 提交评审\n改动合理。' } }] })}\n\n`,
-      );
-      response.end('data: [DONE]\n\n');
-    });
-  });
-
-  try {
-    const review = defaultAiCodeReviewSettings();
-    review.provider = 'custom';
-    review.models.custom = 'commit-review-model';
-    const config = resolveAiProviderConfig('custom', review.models, { custom: server.baseUrl });
-    const context: GitCommitReviewContext = {
-      sha: 'c'.repeat(40),
-      shortSha: 'ccccccc',
-      subject: 'fix: 处理空值',
-      message: 'fix: 处理空值',
-      author: 'Test User',
-      authorEmail: 'test@example.com',
-      authorDate: new Date('2026-11-10T12:00:00Z'),
-      parents: ['b'.repeat(40)],
-      files: [{ path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, binary: false }],
-      diffStat: ' src/a.ts | 2 +-',
-      diff: '-old\n+new',
-    };
-    const chunks: string[] = [];
-    const service = new AiCodeReviewService();
-    const result = await service.reviewCommit(review, config, 'test-key', context, {
-      onChunk: text => chunks.push(text),
-      onReasoning: () => undefined,
-    });
-    assert.equal(result, '结论：通过\n## 提交评审\n改动合理。');
-    assert.equal(chunks.join(''), result);
-    assert.equal(body?.model, 'commit-review-model');
-    assert.equal(body?.stream, true);
-  } finally {
-    await server.close();
-  }
-});
-
-test('AiMergeAnalysisService 解析流式分析内容与思考过程', async () => {
-  const server = await listen((_request, response) => {
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    response.write(
-      `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: '先检查冲突文件。' } }] })}\n\n`,
-    );
-    response.write(
-      `data: ${JSON.stringify({ choices: [{ delta: { content: '结论：需注意\n## 冲突分析\n' } }] })}\n\n`,
-    );
-    response.write(
-      `data: ${JSON.stringify({ choices: [{ delta: { content: '需要先解决 src/a.ts。' } }] })}\n\n`,
-    );
-    response.end('data: [DONE]\n\n');
-  });
-
-  try {
-    const review = defaultAiReviewSettings();
-    review.provider = 'custom';
-    review.models.custom = 'review-model';
-    const config = resolveAiProviderConfig('custom', review.models, { custom: server.baseUrl });
-    const context: GitMergeAnalysisContext = {
-      targetBranch: 'main',
-      sourceBranch: 'feature',
-      mergeBase: 'a'.repeat(40),
-      ahead: 1,
-      behind: 1,
-      conflicts: ['src/a.ts'],
-      sourceCommits: [],
-      sourceDiffStat: ' src/a.ts | 1 +',
-      targetDiffStat: '',
-      sourceDiff: '+changed',
-      workingTreeChanges: 0,
-    };
-    const chunks: string[] = [];
-    const reasoningChunks: string[] = [];
-    const service = new AiMergeAnalysisService();
-    const result = await service.analyze(review, 'high', config, 'test-key', context, {
-      onChunk: text => chunks.push(text),
-      onReasoning: text => reasoningChunks.push(text),
-    });
-    assert.equal(result, '结论：需注意\n## 冲突分析\n需要先解决 src/a.ts。');
-    assert.equal(chunks.join(''), result);
-    assert.equal(reasoningChunks.join(''), '先检查冲突文件。');
-  } finally {
-    await server.close();
-  }
-});
-
 test('AiSettingsService 把 API Key 存入 SecretStorage 而不是 globalState', async () => {
   const secrets = new Map<string, string>();
-  const state = new Map<string, unknown>();
+  const state = new Map<string, unknown>([
+    ['gitlens-lite.ai.review', { provider: 'openai' }],
+    ['gitlens-lite.ai.codeReview', { provider: 'openai' }],
+  ]);
   const context = {
     globalState: {
       get: (key: string) => state.get(key),
       update: async (key: string, value: unknown) => {
-        state.set(key, value);
+        if (value === undefined) state.delete(key);
+        else state.set(key, value);
       },
     },
     secrets: {
@@ -713,6 +359,9 @@ test('AiSettingsService 把 API Key 存入 SecretStorage 而不是 globalState',
   } as unknown as ExtensionContext;
 
   const service = new AiSettingsService(context);
+  await Promise.resolve();
+  assert.equal(state.has('gitlens-lite.ai.review'), false);
+  assert.equal(state.has('gitlens-lite.ai.codeReview'), false);
   await service.setApiKey('deepseek', 'sk-test-secret');
   assert.equal(await service.getApiKey('deepseek'), 'sk-test-secret');
   assert.equal(secrets.get('gitlens-lite.ai.apiKey.deepseek'), 'sk-test-secret');
@@ -722,25 +371,13 @@ test('AiSettingsService 把 API Key 存入 SecretStorage 而不是 globalState',
   assert.equal(saved.provider, 'custom');
   assert.ok(!JSON.stringify([...state.entries()]).includes('sk-test-secret'));
 
-  const codeReviewSettings = normalizeAiCodeReviewSettings(undefined);
-  codeReviewSettings.provider = 'custom';
-  codeReviewSettings.models.custom = 'code-review-model';
-  codeReviewSettings.rules = '评审规则 X';
-  codeReviewSettings.prompt = '评审提示词 Y';
-  codeReviewSettings.reasoningEffort = 'max';
-  await service.saveCodeReviewSettings(codeReviewSettings);
-
-  const storedCodeReview = service.getCodeReviewSettings();
-  assert.equal(storedCodeReview.rules, '评审规则 X');
-  assert.equal(storedCodeReview.prompt, '评审提示词 Y');
-  assert.equal(storedCodeReview.reasoningEffort, 'max');
-  assert.equal(storedCodeReview.provider, 'custom');
-  const codeReviewConfig = service.getCodeReviewRuntimeConfig(storedCodeReview);
-  assert.equal(codeReviewConfig.error, undefined);
-  assert.equal(codeReviewConfig.model, 'code-review-model');
-  // 代码评审设置与合并审核设置彼此独立
-  assert.notEqual(service.getReviewSettings().rules, storedCodeReview.rules);
-  assert.ok(!JSON.stringify([...state.entries()]).includes('sk-test-secret'));
+  const mergeSettings = service.getMergeSettings();
+  assert.equal(mergeSettings.provider, 'custom');
+  assert.equal(mergeSettings.models.custom, 'test-model');
+  const mergeConfig = service.getMergeRuntimeConfig(mergeSettings);
+  assert.equal(mergeConfig.error, undefined);
+  assert.equal(mergeConfig.baseUrl, 'https://example.com/v1');
+  assert.equal(mergeConfig.model, 'test-model');
 
   await service.deleteApiKey('deepseek');
   assert.equal(await service.getApiKey('deepseek'), undefined);
@@ -862,19 +499,18 @@ test('冲突解决响应解析要求每个块且拒绝冲突标记', () => {
   assert.deepEqual(parseMergeResolutionResponse(fenced, 2), ['merged 1', 'merged 2']);
 });
 
-test('冲突解决提示词包含分支、文件、双方内容与自定义规则', () => {
-  const review = defaultAiReviewSettings();
-  review.rules = '保留所有日志字段。';
+test('冲突解决提示词包含分支、文件与双方内容', () => {
+  const settings = defaultAiSettings();
   const parsed = parseMergeConflictFile('<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> f\n');
   assert.ok(parsed != null);
-  const prompt = buildMergeResolutionPrompt(review, 'high', {
+  const prompt = buildMergeResolutionPrompt(settings, 'high', {
     path: 'src/config.ts',
     targetBranch: 'main',
     sourceBranch: 'feature',
     parsed: parsed!,
     sourceCommits: ['abc123 add config'],
   });
-  assert.match(prompt.system, /保留所有日志字段/);
+  assert.match(prompt.system, /Respond with exactly one section per conflict block/);
   assert.match(prompt.system, /===AI-MERGE-BLOCK 1===/);
   assert.match(prompt.user, /src\/config\.ts/);
   assert.match(prompt.user, /main/);
@@ -884,8 +520,8 @@ test('冲突解决提示词包含分支、文件、双方内容与自定义规�
 });
 
 test('合并提交信息提示词与规范化', () => {
-  const review = defaultAiReviewSettings();
-  const prompt = buildMergeCommitPrompt(review, 'medium', staged, {
+  const settings = defaultAiSettings();
+  const prompt = buildMergeCommitPrompt(settings, 'medium', staged, {
     targetBranch: 'main',
     sourceBranch: 'feature',
     mergeBase: 'a'.repeat(40),
@@ -926,11 +562,8 @@ test('AiMergeResolverService 解析冲突结果并生成合并提交信息', asy
   });
 
   try {
-    const settings = defaultAiReviewSettings();
-    settings.provider = 'custom';
-    settings.models.custom = 'test-model';
-    settings.rules = '保留公共接口。';
-    const config = resolveAiProviderConfig('custom', settings.models, { custom: server.baseUrl });
+    const settings = customSettings(server.baseUrl);
+    const config = resolveAiRuntimeConfig(settings);
     const parsed = parseMergeConflictFile('<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> f\n');
     assert.ok(parsed != null);
     const service = new AiMergeResolverService();
@@ -973,13 +606,8 @@ test('AiMergeResolverService 按 Anthropic 协议解析冲突结果', async () =
   });
 
   try {
-    const settings = defaultAiReviewSettings();
-    settings.provider = 'customAnthropic';
-    settings.models.customAnthropic = 'claude-sonnet-4-5';
-    settings.rules = '保留公共接口。';
-    const config = resolveAiProviderConfig('customAnthropic', settings.models, {
-      customAnthropic: server.baseUrl,
-    });
+    const settings = anthropicSettings(server.baseUrl);
+    const config = resolveAiRuntimeConfig(settings);
     const parsed = parseMergeConflictFile('<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> f\n');
     assert.ok(parsed != null);
 
@@ -991,77 +619,9 @@ test('AiMergeResolverService 按 Anthropic 协议解析冲突结果', async () =
     });
     assert.deepEqual(resolutions, ['merged content']);
     assert.equal(body?.stream, false);
-    assert.match(body?.system ?? '', /保留公共接口/);
+    assert.match(body?.system ?? '', /===AI-MERGE-BLOCK 1===/);
     assert.equal(body?.messages?.length, 1);
     assert.equal(body?.messages?.[0]?.role, 'user');
-  } finally {
-    await server.close();
-  }
-});
-
-test('追问提示词包含结论、历史与当前问题', () => {
-  const prompt = buildFollowUpPrompt(
-    {
-      system: 'SYSTEM RULES',
-      user: 'REPOSITORY FACTS',
-    },
-    {
-      language: 'zh-CN',
-      reasoningEffort: 'high',
-      output: '结论：需修改\n## 问题清单\nreview.txt 缺少边界判断。',
-      history: [{ question: '第一个问题', answer: '第一个回答' }],
-      question: '这个风险会影响哪些调用方？',
-    },
-  );
-  assert.match(prompt.system, /SYSTEM RULES/);
-  assert.match(prompt.system, /follow-up questions/i);
-  assert.match(prompt.system, /Simplified Chinese/);
-  assert.match(prompt.system, /Reason deeply/);
-  assert.match(prompt.user, /REPOSITORY FACTS/);
-  assert.match(prompt.user, /Review output/);
-  assert.match(prompt.user, /结论：需修改/);
-  assert.match(prompt.user, /Q1: 第一个问题/);
-  assert.match(prompt.user, /A1: 第一个回答/);
-  assert.match(prompt.user, /=== Question ===\n这个风险会影响哪些调用方？/);
-  assert.equal(trimFollowUpQuestion('  a\r\nb  '), 'a\nb');
-  assert.equal(trimFollowUpQuestion('x'.repeat(2500)).length, 2000);
-});
-
-test('AiFollowUpService 流式返回追问回答', async () => {
-  let body: { model?: string; stream?: boolean } | undefined;
-  const server = await listen((request, response) => {
-    const chunks: Buffer[] = [];
-    request.on('data', chunk => chunks.push(Buffer.from(chunk)));
-    request.on('end', () => {
-      body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
-      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '这个风险只会影响 ' } }] })}\n\n`);
-      response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'review.txt 的写入。' } }] })}\n\n`);
-      response.end('data: [DONE]\n\n');
-    });
-  });
-
-  try {
-    const settings = defaultAiCodeReviewSettings();
-    settings.provider = 'custom';
-    settings.models.custom = 'follow-up-model';
-    const config = resolveAiProviderConfig('custom', settings.models, { custom: server.baseUrl });
-    const service = new AiFollowUpService();
-    const chunks: string[] = [];
-    const answer = await service.ask(
-      {
-        provider: 'custom',
-        config,
-        apiKey: 'test-key',
-        reasoningEffort: 'high',
-        prompt: { system: 'system', user: 'user' },
-      },
-      { onChunk: text => chunks.push(text) },
-    );
-    assert.equal(answer, '这个风险只会影响 review.txt 的写入。');
-    assert.equal(chunks.join(''), answer);
-    assert.equal(body?.model, 'follow-up-model');
-    assert.equal(body?.stream, true);
   } finally {
     await server.close();
   }
@@ -1123,136 +683,6 @@ test('AiCommitMessageService 按 Anthropic 协议请求 /v1/messages 并取出 t
     assert.match(body?.system ?? '', /Simplified Chinese/);
     assert.equal(body?.messages?.length, 1);
     assert.equal(body?.messages?.[0]?.role, 'user');
-  } finally {
-    await server.close();
-  }
-});
-
-test('streamAiChat 解析 Anthropic SSE 的文本与思考增量', async () => {
-  let path = '';
-  let accept = '';
-  let body:
-    | {
-        stream?: boolean;
-        max_tokens?: number;
-        thinking?: { type: string; budget_tokens: number };
-        messages?: Array<{ role: string; content: string }>;
-      }
-    | undefined;
-  const server = await listen((request, response) => {
-    path = request.url ?? '';
-    accept = String(request.headers.accept ?? '');
-    const chunks: Buffer[] = [];
-    request.on('data', chunk => chunks.push(Buffer.from(chunk)));
-    request.on('end', () => {
-      body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
-      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      response.write(
-        `event: message_start\ndata: ${JSON.stringify({ type: 'message_start', message: { id: 'msg_1' } })}\n\n`,
-      );
-      response.write(
-        `event: content_block_delta\ndata: ${JSON.stringify({
-          type: 'content_block_delta',
-          index: 0,
-          delta: { type: 'thinking_delta', thinking: '先看差异。' },
-        })}\n\n`,
-      );
-      response.write(
-        `event: content_block_delta\ndata: ${JSON.stringify({
-          type: 'content_block_delta',
-          index: 0,
-          delta: { type: 'text_delta', text: 'feat: 新增' },
-        })}\n\n`,
-      );
-      response.write(
-        `event: content_block_delta\ndata: ${JSON.stringify({
-          type: 'content_block_delta',
-          index: 0,
-          delta: { type: 'text_delta', text: ' Anthropic 服务商' },
-        })}\n\n`,
-      );
-      response.end(`event: message_stop\ndata: ${JSON.stringify({ type: 'message_stop' })}\n\n`);
-    });
-  });
-
-  try {
-    const config = resolveAiRuntimeConfig(anthropicSettings(server.baseUrl));
-    const chunks: string[] = [];
-    const reasoningChunks: string[] = [];
-    const result = await streamAiChat(
-      {
-        provider: 'customAnthropic',
-        config,
-        apiKey: 'test-key',
-        sessionId: 'session-1',
-        reasoningEffort: 'high',
-        prompt: { system: 'system prompt', user: 'user prompt' },
-        timeoutMs: 10_000,
-      },
-      {
-        cancelled: '已取消。',
-        timeout: seconds => `超时（${seconds} 秒）。`,
-        empty: 'AI 返回了空回答。',
-        reasoningOnly: '模型只返回了思考过程。',
-      },
-      { onChunk: text => chunks.push(text), onReasoning: text => reasoningChunks.push(text) },
-    );
-
-    assert.equal(result.content, 'feat: 新增 Anthropic 服务商');
-    assert.equal(result.reasoning, '先看差异。');
-    assert.equal(chunks.join(''), result.content);
-    assert.equal(reasoningChunks.join(''), result.reasoning);
-    assert.equal(path, '/v1/messages');
-    assert.equal(accept, 'text/event-stream, application/json');
-    assert.equal(body?.stream, true);
-    assert.equal(body?.max_tokens, 8192);
-    assert.deepEqual(body?.thinking, { type: 'enabled', budget_tokens: 4096 });
-    assert.equal(body?.messages?.length, 1);
-  } finally {
-    await server.close();
-  }
-});
-
-test('streamAiChat 将 Anthropic 流式 error 事件抛为未被包装的 AiGenerationError', async () => {
-  const server = await listen((_request, response) => {
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    response.write(
-      `event: error\ndata: ${JSON.stringify({
-        type: 'error',
-        error: { type: 'overloaded_error', message: '服务已过载' },
-      })}\n\n`,
-    );
-    response.end();
-  });
-
-  try {
-    const config = resolveAiRuntimeConfig(anthropicSettings(server.baseUrl));
-    await assert.rejects(
-      () =>
-        streamAiChat(
-          {
-            provider: 'customAnthropic',
-            config,
-            apiKey: 'test-key',
-            sessionId: 'session-1',
-            reasoningEffort: 'none',
-            prompt: { system: 'system prompt', user: 'user prompt' },
-            timeoutMs: 10_000,
-          },
-          {
-            cancelled: '已取消。',
-            timeout: seconds => `超时（${seconds} 秒）。`,
-            empty: 'AI 返回了空回答。',
-            reasoningOnly: '模型只返回了思考过程。',
-          },
-          {},
-        ),
-      (error: unknown) =>
-        error instanceof AiGenerationError &&
-        error.kind === 'response' &&
-        /自定义（Anthropic 兼容） 返回流式错误：服务已过载/.test(error.message) &&
-        !/网络请求失败/.test(error.message),
-    );
   } finally {
     await server.close();
   }

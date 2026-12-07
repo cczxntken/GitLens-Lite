@@ -611,7 +611,7 @@ export function registerCommands(dependencies: CommandServices): Disposable {
       const config = services.aiSettings.getRuntimeConfig(settings);
       if (config.error) {
         const action = await window.showWarningMessage(`GitLens Lite: ${config.error}`, '打开 AI 设置');
-        if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
+        if (action === '打开 AI 设置') await services.aiSettingsPanel.show();
         return;
       }
 
@@ -621,7 +621,7 @@ export function registerCommands(dependencies: CommandServices): Disposable {
           `GitLens Lite: 尚未配置 ${config.definition.label} 的 API Key。`,
           '打开 AI 设置',
         );
-        if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
+        if (action === '打开 AI 设置') await services.aiSettingsPanel.show();
         return;
       }
 
@@ -657,7 +657,7 @@ export function registerCommands(dependencies: CommandServices): Disposable {
           `GitLens Lite: 生成提交信息失败：${truncateText(detail, 500)}`,
           '打开 AI 设置',
         );
-        if (action === '打开 AI 设置') await services.aiSettingsPanel.show('general');
+        if (action === '打开 AI 设置') await services.aiSettingsPanel.show();
       }
     } finally {
       endCommitMessageGeneration(cancellation);
@@ -1122,20 +1122,20 @@ export function registerCommands(dependencies: CommandServices): Disposable {
       return false;
     }
 
-    const reviewSettings = services.aiSettings.getReviewSettings();
-    const config = services.aiSettings.getReviewRuntimeConfig(reviewSettings);
+    const mergeSettings = services.aiSettings.getMergeSettings();
+    const config = services.aiSettings.getMergeRuntimeConfig(mergeSettings);
     if (config.error) {
-      const action = await window.showWarningMessage(`GitLens Lite: ${config.error}`, '打开分析设置');
-      if (action === '打开分析设置') await commands.executeCommand(Commands.openAiReviewSettings);
+      const action = await window.showWarningMessage(`GitLens Lite: ${config.error}`, '打开 AI 设置');
+      if (action === '打开 AI 设置') await commands.executeCommand(Commands.openAiSettings);
       return false;
     }
-    const apiKey = await services.aiSettings.getApiKey(reviewSettings.provider);
+    const apiKey = await services.aiSettings.getApiKey(mergeSettings.provider);
     if (apiKey == null) {
       const action = await window.showWarningMessage(
         `GitLens Lite: 尚未配置 ${config.definition.label} 的 API Key。`,
-        '打开分析设置',
+        '打开 AI 设置',
       );
-      if (action === '打开分析设置') await commands.executeCommand(Commands.openAiReviewSettings);
+      if (action === '打开 AI 设置') await commands.executeCommand(Commands.openAiSettings);
       return false;
     }
 
@@ -1426,15 +1426,7 @@ export function registerCommands(dependencies: CommandServices): Disposable {
   });
 
   register(Commands.openAiSettings, async () => {
-    await services.aiSettingsPanel.show('general');
-  });
-
-  register(Commands.openAiReviewSettings, async () => {
-    await services.aiSettingsPanel.show('review');
-  });
-
-  register(Commands.openAiCodeReviewSettings, async () => {
-    await services.aiSettingsPanel.show('codeReview');
+    await services.aiSettingsPanel.show();
   });
 
   register(Commands.openSettings, async () => {
