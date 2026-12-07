@@ -39,14 +39,6 @@ export class AiSettingsService {
     return resolveAiRuntimeConfig(settings);
   }
 
-  getMergeSettings(): AiSettings {
-    return this.getSettings();
-  }
-
-  getMergeRuntimeConfig(settings: AiSettings): AiRuntimeConfig {
-    return this.getRuntimeConfig(settings);
-  }
-
   async getApiKey(provider: AiProviderId): Promise<string | undefined> {
     const value = await this._context.secrets.get(`${ApiKeyPrefix}${provider}`);
     const trimmed = value?.trim();

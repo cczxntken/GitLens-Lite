@@ -19,7 +19,6 @@ import { GitService } from './services/gitService';
 import { AvatarService } from './services/avatarService';
 import { AiSettingsService } from './services/aiSettings';
 import { AiCommitMessageService } from './services/aiCommitMessage';
-import { AiMergeService } from './services/aiMerge';
 import { ViewsController } from './views';
 import { HistoryTarget } from './views/historyTarget';
 import { HistoryTargetDecorationProvider } from './views/historyDecoration';
@@ -73,9 +72,8 @@ export async function activate(context: ExtensionContext): Promise<GitLensLiteAp
   const historyDecoration = new HistoryTargetDecorationProvider();
   const aiSettings = new AiSettingsService(context);
   const ai = new AiCommitMessageService();
-  const aiMerge = new AiMergeService();
   const commitDetails = new CommitDetailsController(context.extensionUri);
-  const conflicts = new MergeConflictsController(context.extensionUri, aiSettings, aiMerge);
+  const conflicts = new MergeConflictsController(context.extensionUri);
   const aiSettingsPanel = new AiSettingsPanelController(context.extensionUri, aiSettings);
   const branchDetails = new BranchDetailsController(context.extensionUri);
   const annotations = new AnnotationsController();

@@ -47,24 +47,9 @@ skipped 1
 - AI 客户端响应解析、代码围栏清理与 HTTP 错误；
 - AI 设置与 SecretStorage 隔离：API Key 只写入 secrets，不进入 globalState；
 - 提交图：线性历史单车道、合并提交分叉第二车道、多条车道汇入同一提交、空历史的边界；
-- 思考程度到各厂商参数的映射；
-- 标准冲突块、diff3、CRLF、多冲突块的解析与写回；
-- AI 冲突解决响应的块数量/冲突标记校验与代码围栏清理；
-- AI 合并提交信息提示词、固定合并标题与正文规范化；
-- AI 合并请求 mock：冲突解决与合并提交信息两条非流式请求。
+- 思考程度到各厂商参数的映射。
 
-## 2.1 AI 合并流程校验
-
-使用真实临时 Git 仓库 + mock 模型响应验证 `AiMergeService`/`GitRepository` 的完整合并链路（临时脚本已清理，不进入打包产物）：
-
-- 文本冲突 + PNG 二进制冲突：`git merge --no-commit --no-ff` 后，扫描得到 1 个文本冲突和 1 个二进制选择项；
-- mock 模型按块返回合并内容，写回 `app.txt` 并 `git add` 成功；
-- 二进制冲突通过 `resolveConflict('logo.png', 'theirs')` 选择合并分支版本；
-- `commitMerge` 生成双父合并提交，提交信息标题为 `Merge branch 'feature' into main`；
-- 可快进但强制 `--no-ff` 的干净合并不产生冲突，扫描为空并可直接生成合并提交信息、提交。
-- 结果：两条流程均通过，退出码 0。
-
-## 2.2 创建分支校验
+## 2.1 创建分支校验
 
 使用真实临时 Git 仓库 + mock vscode 模块验证 `GitRepository.createBranch`（临时脚本已清理）：
 
@@ -96,7 +81,7 @@ Exit code: 0
 | 步骤 | 结果 |
 | --- | --- |
 | 查找并激活 `uncaha.gitlens-lite` | 通过，返回 API 与版本 |
-| 命令注册 | `gitlens-lite.aiMergeBranch`、`gitlens-lite.createBranch`、`gitlens-lite.generateCommitMessage`、`gitlens-lite.cancelGenerateCommitMessage` 存在于注册命令列表 |
+| 命令注册 | `gitlens-lite.createBranch`、`gitlens-lite.generateCommitMessage`、`gitlens-lite.cancelGenerateCommitMessage`、`gitlens-lite.openAiSettings` 存在于注册命令列表 |
 | `api.getRepositories()` | 发现 1 个仓库，当前分支 `main` |
 | 打开 `a.txt` | 成功 |
 | `api.getBlame(a.txt)` | 4 行，作者 `Test User`，≥2 个 hunk |
@@ -115,7 +100,7 @@ Exit code: 0
 
 测试启动注意：本机环境带有 `ELECTRON_RUN_AS_NODE=1`，会导致 VS Code 以 Node 模式启动并把工作区当作脚本执行；测试脚本启动前显式删除该环境变量。VS Code 可执行文件路径可通过 `VSCODE_EXECUTABLE` 覆盖。
 
-本次 1.18.1 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 合并与创建分支命令已注册，`MergeConflictsController`、`BranchDetailsController`、`CommitDetailsController` 在扩展激活时完成依赖注入。
+本次 1.18.1 改动后重新执行：`GitLens Lite 集成测试通过`，`Exit code: 0`。AI 提交信息与创建分支命令已注册，`MergeConflictsController`、`BranchDetailsController`、`CommitDetailsController` 在扩展激活时完成依赖注入。
 
 ## 4. 可视化验证
 
@@ -130,13 +115,11 @@ Exit code: 0
 - `docs/screenshots/history-more.png`：文件/行历史首次加载 10 条及底部“加载更多”节点。
 - `docs/screenshots/commit-details.png`：提交详情面板，作者卡片、哈希复制、统计、文件列表、父提交/提交者信息。
 - `docs/screenshots/branch-details.png`：当前分支详情面板，分支徽标、拉取/推送/获取远程更新按钮、上游跟踪、最新提交、提交总数与提交记录。
-- `docs/screenshots/merge-conflicts.png`：合并冲突面板，冲突文件列表、按分支选择的解决按钮、合并编辑器入口、冲突进度与自动生成的合并提交信息。
+- `docs/screenshots/merge-conflicts.png`：合并冲突面板，冲突文件列表、按分支选择的解决按钮、合并编辑器入口、冲突进度与自动生成的合并消息。
 - `docs/screenshots/ai-settings.png`：AI 设置面板，厂商/模型/API Key、SecretStorage 说明、提交信息格式与语言。
 - `docs/screenshots/scm-views.png`：SCM 侧边栏中的文件历史/行历史视图（与仓库、提交、分支同组），行历史标题栏显示齿轮设置入口；活动栏不再显示 GitLens Lite 图标。
 - `docs/screenshots/commit-list.png`：分支详情的提交记录列表，展示提交图车道（含合并分叉与汇入曲线）、内联引用标签、作者、短哈希与相对时间列。
 - `docs/screenshots/history-target.png`：文件历史展开提交后的文件列表，当前文件 `a.txt` 使用强调色、整名高亮与右侧圆点标记。
-
-AI 合并面板未新增截图；其 UI 由同一套 Webview 样式与事件协议渲染，`media/mergeConflicts.js` 已通过 Node 语法检查，集成测试确认面板可打开。
 
 观察结果：
 

@@ -1,7 +1,7 @@
 {
   "name": "gitlens-lite",
   "displayName": "GitLens Lite",
-  "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交/分支详情、合并冲突处理、分支创建、AI 合并与 AI 提交信息生成。",
+  "description": "参考 GitLens 实现与视觉样式的 Git 增强插件：行尾追溯、文件追溯、热力图、变更高亮、提交历史视图、提交/分支详情、合并冲突处理、分支创建与 AI 提交信息生成。",
   "version": "1.24.0",
   "publisher": "uncaha",
   "license": "MIT",
@@ -510,12 +510,6 @@
         "icon": "$(git-merge)"
       },
       {
-        "command": "gitlens-lite.aiMergeBranch",
-        "title": "AI 合并分支到当前分支",
-        "category": "GitLens Lite",
-        "icon": "$(sparkle)"
-      },
-      {
         "command": "gitlens-lite.rebaseBranch",
         "title": "将当前分支变基到此分支",
         "category": "GitLens Lite"
@@ -631,10 +625,6 @@
         },
         {
           "command": "gitlens-lite.mergeBranch",
-          "when": "gitlens-lite:hasRepository"
-        },
-        {
-          "command": "gitlens-lite.aiMergeBranch",
           "when": "gitlens-lite:hasRepository"
         },
         {
@@ -811,11 +801,6 @@
           "group": "navigation@3"
         },
         {
-          "command": "gitlens-lite.aiMergeBranch",
-          "when": "view == gitlens-lite.views.branches && gitlens-lite:hasRepository",
-          "group": "navigation@4"
-        },
-        {
           "command": "gitlens-lite.refresh",
           "when": "view == gitlens-lite.views.repositories || view == gitlens-lite.views.commits || view == gitlens-lite.views.branches || view == gitlens-lite.views.remotes || view == gitlens-lite.views.stashes || view == gitlens-lite.views.tags || view == gitlens-lite.views.contributors || view == gitlens-lite.views.scm.fileHistory || view == gitlens-lite.views.scm.lineHistory",
           "group": "navigation@5"
@@ -886,11 +871,6 @@
           "command": "gitlens-lite.mergeBranch",
           "when": "(viewItem == gitlens-lite.branch || viewItem == gitlens-lite.remoteBranch) && gitlens-lite:hasRepository",
           "group": "2_branch@3"
-        },
-        {
-          "command": "gitlens-lite.aiMergeBranch",
-          "when": "(viewItem == gitlens-lite.branch || viewItem == gitlens-lite.remoteBranch) && gitlens-lite:hasRepository",
-          "group": "2_branch@4"
         },
         {
           "command": "gitlens-lite.rebaseBranch",

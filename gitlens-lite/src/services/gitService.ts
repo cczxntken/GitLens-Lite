@@ -687,15 +687,6 @@ export class GitRepository {
     return this._runBranchOperation('mergeBranch', args, '合并分支失败');
   }
 
-  async mergeBranchForAi(ref: string): Promise<GitOperationResult> {
-    // AI 合并始终生成合并提交，并暂停在提交前，以便统一生成提交信息和处理冲突。
-    return this._runBranchOperation(
-      'mergeBranchForAi',
-      ['merge', '--no-commit', '--no-ff', ref],
-      'AI 合并分支失败',
-    );
-  }
-
   async rebaseOnto(ref: string): Promise<GitOperationResult> {
     return this._runBranchOperation('rebaseOnto', ['rebase', ref], '变基失败', 120_000);
   }

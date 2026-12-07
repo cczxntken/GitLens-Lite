@@ -20,17 +20,8 @@ import {
   type AiSettings,
 } from '../../src/ai/providers';
 import { anthropicBody } from '../../src/ai/anthropic';
-import {
-  applyMergeResolutions,
-  buildMergeCommitPrompt,
-  buildMergeResolutionPrompt,
-  normalizeMergeCommitMessage,
-  parseMergeConflictFile,
-  parseMergeResolutionResponse,
-} from '../../src/ai/mergeResolution';
 import { AiGenerationError } from '../../src/ai/errors';
 import { AiCommitMessageService } from '../../src/services/aiCommitMessage';
-import { AiMergeResolverService } from '../../src/services/aiMergeResolver';
 import { AiSettingsService } from '../../src/services/aiSettings';
 import type { ExtensionContext } from 'vscode';
 
@@ -235,7 +226,7 @@ test('思考程度 Off 档关闭厂商思考参数', () => {
   assert.deepEqual(buildReasoningRequest('openai', 'off'), { reasoning_effort: 'none' });
   assert.deepEqual(buildReasoningRequest('opencodeGo', 'off'), { reasoning_effort: 'none' });
   assert.deepEqual(buildReasoningRequest('qwen', 'off', true), { enable_thinking: false });
-  // Off 是关闭参数，非流式也必须下发，否则非流式请求（提交信息、合并解决）等于没关思考
+  // Off 是关闭参数，非流式也必须下发，否则非流式请求（提交信息）等于没关思考
   assert.deepEqual(buildReasoningRequest('qwen', 'off', false), { enable_thinking: false });
   // Grok 无关闭档，Gemini/custom 走默认空参数，均不下发思考开关
   assert.deepEqual(buildReasoningRequest('grok', 'off'), {});
@@ -371,14 +362,6 @@ test('AiSettingsService 把 API Key 存入 SecretStorage 而不是 globalState',
   assert.equal(saved.provider, 'custom');
   assert.ok(!JSON.stringify([...state.entries()]).includes('sk-test-secret'));
 
-  const mergeSettings = service.getMergeSettings();
-  assert.equal(mergeSettings.provider, 'custom');
-  assert.equal(mergeSettings.models.custom, 'test-model');
-  const mergeConfig = service.getMergeRuntimeConfig(mergeSettings);
-  assert.equal(mergeConfig.error, undefined);
-  assert.equal(mergeConfig.baseUrl, 'https://example.com/v1');
-  assert.equal(mergeConfig.model, 'test-model');
-
   await service.deleteApiKey('deepseek');
   assert.equal(await service.getApiKey('deepseek'), undefined);
   assert.equal(secrets.has('gitlens-lite.ai.apiKey.deepseek'), false);
@@ -424,204 +407,6 @@ test('Anthropic 兼容端点在配置阶段被拦截，不发起 HTTP 请求', a
       (error: unknown) => error instanceof AiGenerationError && error.kind === 'config',
     );
     assert.equal(hits, 0);
-  } finally {
-    await server.close();
-  }
-});
-
-test('解析并应用标准冲突块', () => {
-  const text = 'line a\n<<<<<<< HEAD\nours 1\n=======\ntheirs 1\n>>>>>>> feature\nline b\n';
-  const parsed = parseMergeConflictFile(text);
-  assert.ok(parsed != null);
-  assert.equal(parsed!.blocks.length, 1);
-  assert.equal(parsed!.blocks[0]!.ours, 'ours 1');
-  assert.equal(parsed!.blocks[0]!.theirs, 'theirs 1');
-  assert.equal(parsed!.blocks[0]!.base, undefined);
-  assert.equal(parsed!.blocks[0]!.contextBefore, 'line a');
-  assert.equal(parsed!.blocks[0]!.contextAfter, 'line b\n');
-
-  const merged = applyMergeResolutions(parsed!, ['ours 1\ntheirs 1']);
-  assert.equal(merged, 'line a\nours 1\ntheirs 1\nline b\n');
-});
-
-test('解析 diff3 冲突块并保留 base 内容', () => {
-  const text =
-    'x\n<<<<<<< HEAD\nours\n||||||| base\nancestor\n=======\ntheirs\n>>>>>>> feature\ny\n';
-  const parsed = parseMergeConflictFile(text);
-  assert.ok(parsed != null);
-  assert.equal(parsed!.blocks.length, 1);
-  assert.equal(parsed!.blocks[0]!.base, 'ancestor');
-  assert.equal(applyMergeResolutions(parsed!, ['merged']), 'x\nmerged\ny\n');
-});
-
-test('CRLF 冲突文件按原始换行符写回', () => {
-  const text = 'a\r\n<<<<<<< HEAD\r\nours\r\n=======\r\ntheirs\r\n>>>>>>> f\r\nb\r\n';
-  const parsed = parseMergeConflictFile(text);
-  assert.ok(parsed != null);
-  assert.equal(parsed!.eol, '\r\n');
-  assert.equal(applyMergeResolutions(parsed!, ['merged']), 'a\r\nmerged\r\nb\r\n');
-});
-
-test('多冲突块与非法结果校验', () => {
-  const text =
-    '<<<<<<< HEAD\none\n=======\ntwo\n>>>>>>> f\nmiddle\n<<<<<<< HEAD\nthree\n=======\nfour\n>>>>>>> f\n';
-  const parsed = parseMergeConflictFile(text);
-  assert.ok(parsed != null);
-  assert.equal(parsed!.blocks.length, 2);
-  assert.equal(applyMergeResolutions(parsed!, ['1+2', '3+4']), '1+2\nmiddle\n3+4\n');
-  assert.throws(() => applyMergeResolutions(parsed!, ['<<<<<<< HEAD\nx\n>>>>>>> f']));
-  assert.equal(parseMergeConflictFile('no conflict here\n'), undefined);
-  assert.equal(parseMergeConflictFile('<<<<<<< HEAD\nbroken\n'), undefined);
-});
-
-test('冲突解决响应解析要求每个块且拒绝冲突标记', () => {
-  const response = [
-    '===AI-MERGE-BLOCK 1===',
-    'merged 1',
-    '===AI-MERGE-END 1===',
-    '===AI-MERGE-BLOCK 2===',
-    'merged 2',
-    '===AI-MERGE-END 2===',
-  ].join('\n');
-  assert.deepEqual(parseMergeResolutionResponse(response, 2), ['merged 1', 'merged 2']);
-  assert.equal(parseMergeResolutionResponse(response, 3), undefined);
-
-  const unresolved = [
-    '===AI-MERGE-BLOCK 1===',
-    '<<<<<<< HEAD',
-    'x',
-    '>>>>>>> f',
-    '===AI-MERGE-END 1===',
-  ].join('\n');
-  assert.equal(parseMergeResolutionResponse(unresolved, 1), undefined);
-
-  const fenced = ['```', response, '```'].join('\n');
-  assert.deepEqual(parseMergeResolutionResponse(fenced, 2), ['merged 1', 'merged 2']);
-});
-
-test('冲突解决提示词包含分支、文件与双方内容', () => {
-  const settings = defaultAiSettings();
-  const parsed = parseMergeConflictFile('<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> f\n');
-  assert.ok(parsed != null);
-  const prompt = buildMergeResolutionPrompt(settings, 'high', {
-    path: 'src/config.ts',
-    targetBranch: 'main',
-    sourceBranch: 'feature',
-    parsed: parsed!,
-    sourceCommits: ['abc123 add config'],
-  });
-  assert.match(prompt.system, /Respond with exactly one section per conflict block/);
-  assert.match(prompt.system, /===AI-MERGE-BLOCK 1===/);
-  assert.match(prompt.user, /src\/config\.ts/);
-  assert.match(prompt.user, /main/);
-  assert.match(prompt.user, /feature/);
-  assert.match(prompt.user, /ours/);
-  assert.match(prompt.user, /theirs/);
-});
-
-test('合并提交信息提示词与规范化', () => {
-  const settings = defaultAiSettings();
-  const prompt = buildMergeCommitPrompt(settings, 'medium', staged, {
-    targetBranch: 'main',
-    sourceBranch: 'feature',
-    mergeBase: 'a'.repeat(40),
-    aiResolved: [{ path: 'src/a.ts', blocks: 2 }],
-    chosen: [{ path: 'logo.png', side: 'theirs', reason: '二进制文件' }],
-    sourceCommits: ['abc123 add feature'],
-  });
-  assert.match(prompt.system, /Merge branch 'feature' into main/);
-  assert.match(prompt.user, /src\/a\.ts/);
-  assert.match(prompt.user, /logo\.png/);
-
-  const normalized = normalizeMergeCommitMessage(
-    "```\nMerge branch 'feature' into main\n\n- 合并支付配置\n- 使用远端 logo\n```",
-    'feature',
-    'main',
-  );
-  assert.equal(normalized, "Merge branch 'feature' into main\n\n- 合并支付配置\n- 使用远端 logo");
-  assert.equal(normalizeMergeCommitMessage(' Merge branch \'feature\' into main ', 'feature', 'main'), "Merge branch 'feature' into main");
-});
-
-test('AiMergeResolverService 解析冲突结果并生成合并提交信息', async () => {
-  const requests: Array<{ system: string; user: string }> = [];
-  const server = await listen((request, response) => {
-    let body = '';
-    request.on('data', chunk => {
-      body += chunk;
-    });
-    request.on('end', () => {
-      const payload = JSON.parse(body) as { messages: Array<{ content: string }> };
-      requests.push({ system: payload.messages[0]!.content, user: payload.messages[1]!.content });
-      const isCommit = payload.messages[0]!.content.includes('merge commit message');
-      const content = isCommit
-        ? "Merge branch 'feature' into main\n\n- 合并支付配置\n- 解决冲突"
-        : '===AI-MERGE-BLOCK 1===\nmerged content\n===AI-MERGE-END 1===';
-      response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({ choices: [{ message: { content } }] }));
-    });
-  });
-
-  try {
-    const settings = customSettings(server.baseUrl);
-    const config = resolveAiRuntimeConfig(settings);
-    const parsed = parseMergeConflictFile('<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> f\n');
-    assert.ok(parsed != null);
-    const service = new AiMergeResolverService();
-
-    const resolutions = await service.resolveConflicts(settings, 'medium', config, 'sk-test', {
-      path: 'src/a.ts',
-      targetBranch: 'main',
-      sourceBranch: 'feature',
-      parsed: parsed!,
-    });
-    assert.deepEqual(resolutions, ['merged content']);
-
-    const message = await service.generateCommitMessage(settings, 'medium', config, 'sk-test', staged, {
-      targetBranch: 'main',
-      sourceBranch: 'feature',
-      aiResolved: [{ path: 'src/a.ts', blocks: 1 }],
-      chosen: [],
-    });
-    assert.equal(message, "Merge branch 'feature' into main\n\n- 合并支付配置\n- 解决冲突");
-    assert.equal(requests.length, 2);
-  } finally {
-    await server.close();
-  }
-});
-
-test('AiMergeResolverService 按 Anthropic 协议解析冲突结果', async () => {
-  let body: { system?: string; stream?: boolean; messages?: Array<{ role: string; content: string }> } | undefined;
-  const server = await listen((request, response) => {
-    const chunks: Buffer[] = [];
-    request.on('data', chunk => chunks.push(Buffer.from(chunk)));
-    request.on('end', () => {
-      body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as typeof body;
-      response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(
-        JSON.stringify({
-          content: [{ type: 'text', text: '===AI-MERGE-BLOCK 1===\nmerged content\n===AI-MERGE-END 1===' }],
-        }),
-      );
-    });
-  });
-
-  try {
-    const settings = anthropicSettings(server.baseUrl);
-    const config = resolveAiRuntimeConfig(settings);
-    const parsed = parseMergeConflictFile('<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> f\n');
-    assert.ok(parsed != null);
-
-    const resolutions = await new AiMergeResolverService().resolveConflicts(settings, 'medium', config, 'sk-test', {
-      path: 'src/a.ts',
-      targetBranch: 'main',
-      sourceBranch: 'feature',
-      parsed: parsed!,
-    });
-    assert.deepEqual(resolutions, ['merged content']);
-    assert.equal(body?.stream, false);
-    assert.match(body?.system ?? '', /===AI-MERGE-BLOCK 1===/);
-    assert.equal(body?.messages?.length, 1);
-    assert.equal(body?.messages?.[0]?.role, 'user');
   } finally {
     await server.close();
   }

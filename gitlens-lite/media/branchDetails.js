@@ -49,8 +49,6 @@
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M13 8a5 5 0 1 1-1.5-3.5"/><path d="M13 3v3.5H9.5"/></svg>',
     commit:
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/></svg>',
-    sparkle:
-      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2.2 9.3 6.7 13.8 8 9.3 9.3 8 13.8 6.7 9.3 2.2 8 6.7 6.7 8 2.2Z"/></svg>',
   };
 
   function escapeHtml(value) {
@@ -219,7 +217,6 @@
     }
     if (canCompare) {
       parts.push(`<button class="gl-btn" data-action="merge">${icon('merge')}合并到当前分支</button>`);
-      parts.push(`<button class="gl-btn" data-action="aiMerge" title="使用 AI 将 ${escapeHtml(data.name)} 合并到当前分支并处理冲突">${icon('sparkle')}AI 合并到当前分支</button>`);
       parts.push(`<button class="gl-btn" data-action="rebase">${icon('rebase')}变基当前分支</button>`);
       parts.push(`<button class="gl-btn danger" data-action="reset">${icon('reset')}重置当前分支…</button>`);
     }

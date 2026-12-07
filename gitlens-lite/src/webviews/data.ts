@@ -18,7 +18,6 @@ import type {
 import { buildCommitGraph, type CommitGraph } from '../git/graph';
 import { shortSha } from '../git/parsers';
 import { getWebRemote } from '../git/remote';
-import type { AiMergeChoiceKind } from '../services/aiMerge';
 import type { AiSettingsService } from '../services/aiSettings';
 import type { GitRepository } from '../services/gitService';
 import { getAvatarUrl } from '../services/avatar';
@@ -243,40 +242,6 @@ export async function createBranchDetailsPayload(
 
 
 
-export type AiMergeStatus = 'running' | 'waiting' | 'ready' | 'committing' | 'error' | 'cancelled';
-
-export interface AiMergeStepPayload {
-  id: string;
-  label: string;
-  status: 'pending' | 'running' | 'done' | 'error';
-  detail?: string;
-}
-
-export interface AiMergeChoicePayload {
-  path: string;
-  kind: AiMergeChoiceKind;
-  reason: string;
-  oursAvailable: boolean;
-  theirsAvailable: boolean;
-  selected?: 'ours' | 'theirs';
-  aiError?: string;
-}
-
-export interface AiMergePayload {
-  status: AiMergeStatus;
-  message: string;
-  source?: string;
-  target?: string;
-  steps: AiMergeStepPayload[];
-  choices: AiMergeChoicePayload[];
-  resolvedText: number;
-  totalText: number;
-  commitMessage?: string;
-  commitMessageFallback?: boolean;
-  commitMessageError?: string;
-  error?: string;
-}
-
 export interface MergeConflictPayload {
   placement: 'panel';
   root: string;
@@ -291,13 +256,11 @@ export interface MergeConflictPayload {
   resolvedCount: number;
   canCommit: boolean;
   proposedMessage: string;
-  aiMerge?: AiMergePayload;
 }
 
 export function createMergeConflictPayload(
   repository: GitRepository,
   state: GitMergeState,
-  aiMerge?: AiMergePayload,
 ): MergeConflictPayload {
   return {
     placement: 'panel',
@@ -311,9 +274,8 @@ export function createMergeConflictPayload(
     resolvedFiles: state.resolvedFiles,
     total: state.conflicts.length + state.resolvedFiles.length,
     resolvedCount: state.resolvedFiles.length,
-    canCommit: state.conflicts.length === 0 && (aiMerge == null || aiMerge.status === 'ready'),
-    proposedMessage: aiMerge?.status === 'ready' && aiMerge.commitMessage ? aiMerge.commitMessage : state.proposedMessage,
-    aiMerge,
+    canCommit: state.conflicts.length === 0,
+    proposedMessage: state.proposedMessage,
   };
 }
 

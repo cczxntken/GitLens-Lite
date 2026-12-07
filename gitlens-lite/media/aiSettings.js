@@ -256,7 +256,7 @@
             ${icon('sparkle')}AI 提交信息
           </button>
         </div>
-        <p class="settings-sub">配置提交信息生成与 AI 合并共用的模型、密钥、格式与思考程度。</p>
+        <p class="settings-sub">配置 AI 提交信息生成的模型、密钥、格式与思考程度。</p>
       </header>
 
       <section class="security-note">

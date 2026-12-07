@@ -11,7 +11,7 @@
 
 ### 非目标
 
-- 不做 GitLens Pro 的 Launchpad、Worktrees、Cloud Patches、PR 集成；AI 只用于生成提交信息与 AI 合并分支（AI 解决冲突 + AI 生成合并提交信息）。
+- 不做 GitLens Pro 的 Launchpad、Worktrees、Cloud Patches、PR 集成；AI 只用于生成提交信息。
 - 不做浏览器版扩展（`browser` 入口）、远程开发专用逻辑。
 - 不做完整的 Rebase 编辑器、提交编辑；合并冲突处理仅覆盖 merge/pull 产生的 `MERGE_HEAD` 状态。
 - 不追求 GitLens 1172 条命令的规模，只覆盖高频命令。
@@ -41,9 +41,8 @@ gitlens-lite/
 │   │   ├── graph.ts              # 提交列表车道计算（纯函数）
 │   │   ├── remote.ts             # 远程 URL → Web 链接（纯函数）
 │   ├── ai/
-│   │   ├── providers.ts          # 厂商、默认模型、提交信息/冲突合并提示词、思考程度
+│   │   ├── providers.ts          # 厂商、默认模型、提交信息提示词、思考程度
 │   │   ├── anthropic.ts          # Anthropic Messages 协议适配
-│   │   ├── mergeResolution.ts    # 冲突块解析、冲突合并/合并提交信息提示词与响应解析
 │   │   └── errors.ts             # AI 调用错误类型
 │   ├── services/
 │   │   ├── gitCli.ts             # execFile 封装
@@ -52,9 +51,7 @@ gitlens-lite/
 │   │   ├── avatar.ts             # Gravatar 地址
 │   │   ├── avatarService.ts      # 头像下载、PNG/SVG 缓存、首字母回退
 │   │   ├── aiSettings.ts         # AI 非敏感设置 + SecretStorage 密钥
-│   │   ├── aiCommitMessage.ts    # 提交信息请求、响应清理、取消/超时
-│   │   ├── aiMergeResolver.ts    # AI 冲突合并/合并提交信息非流式请求
-│   │   └── aiMerge.ts            # 冲突扫描、文本冲突写回、二进制与单侧冲突分类
+│   │   └── aiCommitMessage.ts    # 提交信息请求、响应清理、取消/超时
 │   ├── views/                    # 9 个 TreeDataProvider
 │   └── webviews/                 # 提交详情、分支详情、合并冲突、AI 设置、消息协议
 ├── media/                        # Webview CSS/JS、图标
@@ -247,10 +244,9 @@ activate()
   - `使用合并分支`：同上，使用 stage 3 与 `--theirs`；
   - `合并编辑器`：调用内置 Git 扩展的 `git.openMergeEditor`，失败时回退打开文件并提示；
   - `标记已解决`：`git add -A -- <path>`，用于手动编辑或合并编辑器未暂存的情况。
-- 所有冲突解决后显示自动生成的提交信息：
+- 所有冲突解决后显示自动生成的合并消息：
   `Merge branch 'source' into target` + `Conflicts resolved:` + 冲突文件列表；点击“完成合并并提交”执行 `git commit -m`，不自动打开编辑器。
 - 支持“放弃合并”执行 `git merge --abort`；操作串行化，避免并发写 `.git/index` 导致 lock 冲突。
-- 面板顶部在存在冲突时提供“AI 解决冲突”；AI 合并状态、逐文件冲突合并、非文本版本选择、提交信息预览与提交都在同一面板完成，详见 7.5。
 
 ### 7.4 AI 设置与思考程度
 
@@ -276,48 +272,23 @@ activate()
   - 自定义（Anthropic 兼容）Base URL / 模型（兼容 `/v1/messages` 的 Anthropic Messages 协议服务，均可由用户填写）
 - `AiProviderId` 取值为 `deepseek | openai | grok | opencodeGo | gemini | qwen | custom | customAnthropic`。Qwen 的 API Key 在 `https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key` 获取，`sk-` 开头，认证头为 `Authorization: Bearer <key>`。
 - Base URL 按服务商分别配置：`AiSettings.baseUrls` 为 `Record<AiProviderId, string>`，空值表示使用厂商默认端点（历史迁移：原单字段 `customBaseUrl` 已由 `baseUrls` 取代，旧值迁移为 `custom` 条目）。仅 Qwen、「自定义（OpenAI 兼容）」与「自定义（Anthropic 兼容）」可在设置页编辑 Base URL，其余厂商使用固定端点。
-- 协议层：`AiProviderDefinition.protocol` 标记服务商协议（缺省 `openai`，`customAnthropic` 为 `anthropic`）。Anthropic 协议由 `src/ai/anthropic.ts` 提供 `anthropicMessagesUrl`（补全 `<base>/v1/messages`，Base URL 可填根地址、`/v1` 结尾或完整 `/messages` 端点）、`anthropicHeaders`（`x-api-key` + `anthropic-version: 2023-06-01` + `content-type: application/json`）、`anthropicBody`（`{ model, max_tokens: 8192, system, messages, stream, thinking? }`）与 `anthropicResponseContent`（非流式取 `content[].type === 'text'` 拼接正文、`type === 'thinking'` 作为思考过程）。提交信息生成与合并冲突解决两处非流式请求点按 `protocol` 分支，OpenAI 兼容链路行为不变。
+- 协议层：`AiProviderDefinition.protocol` 标记服务商协议（缺省 `openai`，`customAnthropic` 为 `anthropic`）。Anthropic 协议由 `src/ai/anthropic.ts` 提供 `anthropicMessagesUrl`（补全 `<base>/v1/messages`，Base URL 可填根地址、`/v1` 结尾或完整 `/messages` 端点）、`anthropicHeaders`（`x-api-key` + `anthropic-version: 2023-06-01` + `content-type: application/json`）、`anthropicBody`（`{ model, max_tokens: 8192, system, messages, stream, thinking? }`）与 `anthropicResponseContent`（非流式取 `content[].type === 'text'` 拼接正文、`type === 'thinking'` 作为思考过程）。提交信息生成这一处非流式请求点按 `protocol` 分支，OpenAI 兼容链路行为不变。
 - Qwen 端点按场景区分（抓取时间 2026-11-27）：Token Plan（`sk-sp-` Key）默认走 `https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1`（千问AI平台站，默认值）或 `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`（阿里云百炼站）；按量付费（`sk-` Key）走 `https://dashscope.aliyuncs.com/compatible-mode/v1`（中国大陆）或千问AI平台站 `https://maas.qianwenaiapi.com/compatible-mode/v1`；Coding Plan 走 `https://coding.dashscope.aliyuncs.com/v1`；国际站（新加坡）为 `https://dashscope-intl.aliyuncs.com/compatible-mode/v1`；业务空间专属端点形如 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`。
 - Qwen 的 API Key 与地域、计费方式（按量计费 / Token Plan / Coding Plan）绑定，Base URL 必须与 Key 配套，跨地域或跨套餐使用会返回 401。
 - 端点协议校验（按协议双向校验）：OpenAI 协议服务商（`deepseek`/`openai`/`grok`/`opencodeGo`/`gemini`/`qwen`/`custom`）只发送 `POST <baseUrl>/chat/completions` + `Authorization: Bearer <key>`，`resolveAiProviderConfig` 通过 `baseUrlProtocolError` / `AnthropicEndpointPattern`（`/\/apps\/anthropic(?:\/v1)?(?:\/messages)?\/?$/`）校验：Base URL 以 `/apps/anthropic`（可带 `/v1`、`/messages`）结尾时直接返回 error（保存被拦截），并提示改为 `.../compatible-mode/v1`，或改用「自定义（Anthropic 兼容）」服务商——Anthropic 兼容端点只提供 `/v1/messages`，OpenAI 协议填入必然失败。反向同理，Anthropic 协议服务商（`customAnthropic`）填写以 `/compatible-mode/v1` 或 `/chat/completions` 结尾的地址同样被拦截并给出对向提示。`aiHttpErrorHint` 对 Qwen 的 401/403 输出“当前端点 + 各套餐应使用的端点”的诊断提示（`401 Incorrect API key provided` 多为 Key 与端点不配套，`401 InvalidApiKey` 多为误用其他套餐的 Key），404 多为路径错误。同一提示对 400 参数被拒绝的响应补充说明：可能是不支持所选思考档位（例如 GPT-6.2 系列拒绝 `reasoning_effort=none`）、模型名不被端点支持或参数不被接受。
 - 非敏感设置写入 `globalState`（`gitlens-lite.ai.settings` 一份）；API Key 通过 `context.secrets`（VS Code SecretStorage）保存，由操作系统钥匙串保护，不写入 `settings.json`、不写入 globalState、不返回 Webview。
-- 思考程度只存储一份，可选档位为 `off/none/low/medium/high/max` 且支持 `off`；提交信息生成与 AI 合并分支（冲突解决、合并提交信息）共用这份模型/密钥/语言/思考程度。
+- 思考程度只存储一份，可选档位为 `off/none/low/medium/high/max` 且支持 `off`；这份模型/密钥/语言/思考程度只服务于提交信息生成。
 - 思考程度 `off/none/low/medium/high/max` 映射：`off` 完全关闭思考，`none` 为最低思考预算（两者不再等价）；厂商不支持关闭时忽略该设置，不报错也不自动降级为其它档位：
   - DeepSeek：`off` 传 `thinking: { type: 'disabled' }`，其余传 `thinking.enabled + reasoning_effort`；
   - OpenAI：`off` 传 `reasoning_effort: 'none'`；`max` 映射 `xhigh`；
   - OpenCode Go：`off` 传 `reasoning_effort: 'none'`；`max` 映射 `high`；
   - Grok：`off` 不下发参数（4.7/4.6 无关闭档，传 `none` 会触发 `INVALID_ARGUMENT`）；`max` 映射 `xhigh`，`none` 映射 `low`（不可完全关闭）；
-  - 通义千问 (Qwen)：不使用 `reasoning_effort`，改传 `enable_thinking`（`off` → `false`，其余 → `true`）。`off` 分支不受流式限制：`buildReasoningRequest` 对 `off` 无条件返回 `{ enable_thinking: false }`，流式与非流式都下发——`false` 是关闭参数，非流式下发安全且必要（提交信息生成与合并冲突解决均为非流式请求）。非 `off` 档位仍受流式约束：`if (!stream) return {}`，只有 `stream` 为 `true` 时才发送（`none` → `false`，其余 → `true`）；非流式的提交信息请求与合并冲突解决请求不发送该参数，因为百炼 thinking 模式**开启**依赖流式输出，非流式带 `enable_thinking: true` 会触发 `InvalidParameter`（400）；
+  - 通义千问 (Qwen)：不使用 `reasoning_effort`，改传 `enable_thinking`（`off` → `false`，其余 → `true`）。`off` 分支不受流式限制：`buildReasoningRequest` 对 `off` 无条件返回 `{ enable_thinking: false }`，流式与非流式都下发——`false` 是关闭参数，非流式下发安全且必要（提交信息生成为非流式请求）。非 `off` 档位仍受流式约束：`if (!stream) return {}`，只有 `stream` 为 `true` 时才发送（`none` → `false`，其余 → `true`）；非流式的提交信息请求不发送该参数，因为百炼 thinking 模式**开启**依赖流式输出，非流式带 `enable_thinking: true` 会触发 `InvalidParameter`（400）；
   - 自定义（Anthropic 兼容）：不使用 `reasoning_effort`，改传 `thinking: { type: 'enabled', budget_tokens }`；`off` 与 `none` 都不发送 `thinking`，`low/medium/high/max` 依次为 `1024/2048/4096/6144`（均小于 `max_tokens: 8192`）；启用 thinking 时不发送 `temperature`；
   - Gemini/自定义（OpenAI 兼容）：写入提示词，不强制传参（`off` 也不下发）。
 - 实现要点：`buildReasoningRequest` 的 `off` 分支按厂商返回不同字段；不支持关闭的厂商（Grok 4.7/4.6、Gemini、Claude 5.x 思考常开）返回空对象（不下发参数），不做降级重试。
 - SCM“更改”标题栏通过 `scm/title` 菜单贡献 `$(sparkle)` 按钮；文件历史/行历史视图通过稳定的 `view/title` 菜单贡献 `$(settings-gear)` 按钮。生成结果通过内置 Git 扩展 API 写入 `Repository.inputBox.value`，不可用时回退剪贴板。
 - 视图并入 SCM 侧边栏后不再有独立活动栏容器；设置齿轮位于文件历史/行历史视图标题栏（未使用 `viewContainer/title` 提议 API）。
-
-### 7.5 AI 合并
-
-- 入口：
-  - 分支详情操作区的“AI 合并到当前分支”按钮、命令 `gitlens-lite.aiMergeBranch`、分支视图标题栏与分支右键菜单；
-  - 已存在冲突时，合并冲突面板顶部的“AI 解决冲突”。
-- 发起合并前校验：当前分支存在、无进行中的 `MERGE_HEAD`、无已跟踪未提交更改、源分支确有领先提交、AI 提交信息设置中的模型与 API Key 可用；用户模态确认后执行 `git merge --no-commit --no-ff <source>`。`--no-commit` 用于统一生成提交信息，`--no-ff` 保证始终产生合并提交。
-- 冲突扫描 `AiMergeService.scanConflicts`：
-  - 通过 `git ls-files -u` 读取 stage 1/2/3；缺少 stage 2/3 视为单侧删除，交用户选择保留或删除；
-  - 扩展名、NUL 字节、符号链接/子模块、非 UTF-8、文件大小与冲突块数量共同决定文本/非文本；非文本、超大、无法解析的冲突转为版本选择；
-  - 文本文件读取工作区内容并由 `parseMergeConflictFile` 解析标准 `<<<<<<<` / `|||||||` / `=======` / `>>>>>>>` 冲突块，保留冲突块前后的上下文与非冲突内容。
-- 文本冲突逐文件调用 `AiMergeResolverService.resolveConflicts`：
-  - 提示词包含目标/源分支、文件路径、源提交、每个冲突块的上下文、ours、theirs 与可选 base；
-  - 模型必须按 `===AI-MERGE-BLOCK n===` / `===AI-MERGE-END n===` 返回每个块的最终内容；
-  - `applyMergeResolutions` 按原偏移自后向前替换，保留原文件换行符；写回前重新读取文件，确认未被外部修改；`git add` 暂存成功后计入已解决。
-- 二进制、单侧删除、超大/不可解析与 AI 失败的文件在面板中逐个选择“使用当前分支 / 使用合并分支”，全部选择后“继续 AI 合并”调用 `resolveConflict`（stage 2/3 或 `git rm -f`）并重新检查冲突。
-- 全部冲突解决后：
-  - AI 根据合并后的暂存 diff、源提交、AI 已合并文件与用户选择记录生成正文；
-  - 提交标题固定为 `Merge branch '<source>' into <target>`，正文为 2-5 条摘要；生成失败时回退 `MERGE_MSG` 的默认合并信息并在面板明确提示；
-  - 用户确认后在面板内执行 `git commit -m`；提交成功关闭面板并刷新视图。
-- 状态机（`MergeConflictsController`）：
-  - `running`（合并/扫描/逐文件合并/生成信息）、`waiting`（等待版本选择）、`ready`（提交信息已生成）、`committing`、`error`、`cancelled`；
-  - 停止 AI 合并只取消 AI 请求与后续处理，不自动 `merge --abort`，保留 `MERGE_HEAD` 与已暂存结果，用户可手动继续或放弃；
-  - 每次异步流程使用递增 run id 与 `CancellationTokenSource`，丢弃过期结果；Git watcher 重渲染时不会取消正在执行的合并步骤；
-  - 冲突面板通过 `GitService.onDidChange` 刷新，AI 状态独立于 Git 状态保存在控制器中。
 
 ## 8. 命令与安全
 
@@ -329,7 +300,6 @@ activate()
   - `pullCurrent` 仅作用于当前分支，要求已设置上游，执行 `git pull --no-edit`；失败时保留 Git 的合并/变基中间状态并显示原始输出。
   - `pushBranch` 支持当前或非当前本地分支：有上游时按上游 refspec 推送，无上游时选择远程并执行 `git push --set-upstream`。
   - `mergeBranch` / `rebaseBranch` / `resetCurrent` 先选择模式并模态确认，再执行对应 Git 命令；合并/变基冲突时保留 Git 的中间状态并提示继续或取消方式。
-  - `aiMergeBranch` 先校验工作区、合并状态、领先提交与 AI 提交信息设置中的模型/密钥，模态确认后执行 `git merge --no-commit --no-ff`，并把后续 AI 解决与提交交给 `MergeConflictsController`。
   - `getMergeState` / `resolveConflict` / `stageConflict` / `commitMerge` / `abortMerge`：只读取或修改当前 `MERGE_HEAD` 状态；冲突解决使用 `--ours`/`--theirs` 与 `git add`，提交使用生成的合并消息。
   - `renameBranch` 先用 `check-ref-format --branch` 校验名称；`deleteBranch` 先用 `-d`，未完全合并时再询问是否 `-D`。
   - `fetch` 使用带进度通知的 `git fetch --all --prune`。
@@ -348,7 +318,7 @@ activate()
 
 ## 10. 测试与验证
 
-- 单元测试：覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/SecretStorage 隔离，提交图线性/合并/汇入车道计算，以及冲突块解析/diff3/CRLF/多块写回、AI 冲突响应解析、合并提交信息提示词与规范化、AI 合并请求 mock。
+- 单元测试：覆盖提交/分支/状态/blame/diff/numstat/raw commit/引用、合并消息解析、格式化、远程 URL、AI 默认设置/提示词/思考程度/客户端/local mock/SecretStorage 隔离，以及提交图线性/合并/汇入车道计算。
 - 集成测试：真实 VS Code 扩展宿主 + 临时多分支仓库，验证：
   - 扩展激活、API 返回；
   - 仓库发现（main 分支）；
@@ -376,7 +346,4 @@ activate()
 - 合并冲突处理依赖 `MERGE_HEAD`，未覆盖 rebase/cherry-pick 冲突；三方合并编辑器依赖内置 Git 扩展，不可用时回退为打开文件手动编辑。
 - 提交合并时使用 `git commit -m`，尊重用户 Git 钩子与签名配置；钩子失败会保留合并状态并显示错误。
 - AI 生成只读取已暂存改动；模型名称随厂商更新可能需要手动调整，自定义（OpenAI 兼容）服务必须兼容 `/chat/completions`，自定义（Anthropic 兼容）服务必须兼容 `/v1/messages`。
-- AI 合并固定使用 `--no-ff`，可快进场景也会产生合并提交；无法解析的标准冲突块、超大文本、非 UTF-8、二进制/模型资源不做自动合并，必须由用户选择版本。
-- AI 合并逐文件、逐块请求模型，冲突文件很多时耗时会线性增长；每个请求超时 180 秒，可通过面板停止。
-- AI 合并提交信息生成失败时回退 Git 默认合并信息；该回退在面板中明确提示，不静默覆盖错误。
 - SCM 输入框内的按钮依赖 VS Code 提议 API，未在稳定版启用；因此按钮放在 `scm/title` 的“更改”标题栏，生成结果写入原生提交框。

@@ -26,10 +26,6 @@ async function run() {
 
   const registeredCommands = await vscode.commands.getCommands(true);
   assert.ok(
-    registeredCommands.includes('gitlens-lite.aiMergeBranch'),
-    '应注册 AI 合并命令',
-  );
-  assert.ok(
     registeredCommands.includes('gitlens-lite.createBranch'),
     '应注册创建分支命令',
   );

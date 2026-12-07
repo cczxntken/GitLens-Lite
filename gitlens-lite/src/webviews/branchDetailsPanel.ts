@@ -165,11 +165,6 @@ export class BranchDetailsController implements Disposable {
         GitService.findRepository(root)?.invalidate();
         await this._send();
         break;
-      case 'aiMerge': {
-        await commands.executeCommand<boolean>(Commands.aiMergeBranch, args);
-        await this._send();
-        break;
-      }
       case 'loadMore':
         this._commitLimit += CommitPageSize;
         await this._send();

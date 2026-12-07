@@ -29,7 +29,6 @@ export const Commands = {
   pullBranch: 'gitlens-lite.pullBranch',
   pushBranch: 'gitlens-lite.pushBranch',
   mergeBranch: 'gitlens-lite.mergeBranch',
-  aiMergeBranch: 'gitlens-lite.aiMergeBranch',
   rebaseBranch: 'gitlens-lite.rebaseBranch',
   resetBranch: 'gitlens-lite.resetBranch',
   renameBranch: 'gitlens-lite.renameBranch',
