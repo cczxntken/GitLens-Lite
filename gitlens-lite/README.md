@@ -82,7 +82,7 @@ npm run compile
 
 ```bash
 npm run package
-code --install-extension gitlens-lite-1.24.0.vsix
+code --install-extension gitlens-lite-1.25.0.vsix
 ```
 
 安装后重新加载窗口，打开任意 Git 仓库中的文件即可看到行尾追溯；SCM 侧边栏会出现 **GitLens Lite** 的仓库、提交、分支、文件历史、行历史等视图。

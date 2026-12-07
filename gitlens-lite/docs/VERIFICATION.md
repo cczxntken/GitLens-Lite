@@ -1,7 +1,7 @@
 # 验证记录
 
 - 验证时间：2026-12-07
-- 版本：1.24.0（移除 AI 合并功能，仅保留 AI 提交信息生成；普通合并冲突面板保留）
+- 版本：1.25.0（移除 AI 合并功能，仅保留 AI 提交信息生成；普通合并冲突面板保留）
 - 环境：macOS、Visual Studio Code、Node 25.2.1、Git 2.52.0
 - 扩展宿主：`/Applications/Visual Studio Code.app/Contents/MacOS/Code`
 
@@ -102,7 +102,7 @@ Exit code: 0
 
 历史记录（1.18.1）：改动后重新执行 `GitLens Lite 集成测试通过`，`Exit code: 0`。AI 提交信息与创建分支命令已注册，`MergeConflictsController`、`BranchDetailsController`、`CommitDetailsController` 在扩展激活时完成依赖注入。
 
-本次 1.24.0 改动后通过扩展宿主视觉验证流程（`GITLENS_LITE_VISUAL=ai`）完整跑通前置断言（含 `openAiSettings` 存在与旧命令不存在的反向断言）并重拍 `docs/screenshots/ai-settings.png`。
+本次 1.25.0 改动后通过扩展宿主视觉验证流程（`GITLENS_LITE_VISUAL=ai`）完整跑通前置断言（含 `openAiSettings` 存在与旧命令不存在的反向断言）并重拍 `docs/screenshots/ai-settings.png`。
 
 ## 4. 可视化验证
 
@@ -163,10 +163,10 @@ Exit code: 0
 
 ```text
 $ npm run package
-DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.24.0.vsix (31 files, 1.68 MB)
+DONE  Packaged: /Users/yangzhanying/Work/github/GitLens-Lite/gitlens-lite/gitlens-lite-1.25.0.vsix (31 files, 1.68 MB)
 ```
 
-- 打包结果：31 个文件，约 1.68 MB（版本 1.24.0；历史记录 1.18.1 为 41 个文件 / 2.88 MB）。
+- 打包结果：31 个文件，约 1.68 MB（版本 1.25.0；历史记录 1.18.1 为 41 个文件 / 2.88 MB）。
 - 打包内容：`dist/extension.js`、`media/*`、`docs/RESEARCH.md`、`docs/DESIGN.md`、`docs/VERIFICATION.md`、`docs/screenshots/*`、`README.md`、`LICENSE.txt`、`package.json`。
 - 排除：`src/`、`test/`、`node_modules/`、`dist-test/`、`.vscode-test/`、临时工作区、sourcemap、`docs/research/` 原始调研截图。
 - VSIX 可作为最终安装包，通过“扩展 → … → 从 VSIX 安装”或 `code --install-extension` 安装。
